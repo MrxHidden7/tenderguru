@@ -24,7 +24,7 @@ from . import awards as awards_module
 from .awards import Award, find_awards
 from .import_bankura import parse, store_rows
 from .budget import budget as compute_budget
-from . import accounts, ai, aiadmin, chat, classify, contractors, docread, notifications, pipeline, ratelimit, worktype
+from . import accounts, ai, aiadmin, analytics, chat, classify, contractors, docread, notifications, pipeline, ratelimit, worktype
 from .sharing import FORMATS, MAX_BULK, PUBLIC_FIELDS, bulk_text, channels, share_text, short_date
 from .registry import (CATEGORIES, DEPARTMENT_NAMES, DISTRICT_REGISTRY, HIERARCHY, SOURCES, coverage_summary, resolve_category, resolve_district)
 from .catalog import ROOT, DISTRICTS, DEPARTMENTS, SOURCE, connect, decorate, initialize, today
@@ -96,6 +96,7 @@ async def security_headers(request, call_next):
 
 
 @app.get('/workspace')
+@app.get('/analytics')
 @app.get('/awards')
 @app.get('/assistant')
 @app.get('/admin')
@@ -541,6 +542,13 @@ def update_notification_preferences(body: NotifyBody, request: Request):
     account = current_user(request)
     with connect() as db:
         return notifications.set_preferences(db, account[0], body.email_deadlines, body.days)
+
+@app.get('/api/analytics')
+def analytics_summary():
+    with connect() as db:
+        rows = [decorate(json.loads(data)) for (data,) in db.execute('SELECT data FROM tenders')]
+    return analytics.build(rows, today())
+
 
 @app.get('/api/deadlines')
 def deadline_alerts(request: Request):

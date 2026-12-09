@@ -8,7 +8,7 @@
 </head>
 <body>
 <header><nav class="wrap"><a class="brand" href="/"><span class="mark" aria-hidden="true">T</span>TenderGuru</a>
-<div class="nav-actions"><a class="button" href="/workspace">My workspace</a><a class="button" href="/contractors">Contractors</a><a class="button" href="/awards">Previous winners</a><a class="button" href="/assistant">Ask TenderGuru</a><a id="admin-link" class="button" href="/admin" hidden>Admin</a><button id="theme" aria-label="Toggle colour theme">Theme</button><button id="account" class="primary">Sign in</button></div></nav></header>
+<div class="nav-actions"><a class="button" href="/workspace">My workspace</a><a class="button" href="/contractors">Contractors</a><a class="button" href="/analytics">Analytics</a><a class="button" href="/awards">Previous winners</a><a class="button" href="/assistant">Ask TenderGuru</a><a id="admin-link" class="button" href="/admin" hidden>Admin</a><button id="theme" aria-label="Toggle colour theme">Theme</button><button id="account" class="primary">Sign in</button></div></nav></header>
 <main>
 <section class="hero"><div class="wrap"><p class="eyebrow">WEST BENGAL PROCUREMENT</p><h1>Find your next<br>tender.</h1>
 <p class="subtitle">Search tender notices, open official documents, and share opportunities with your team.</p></div></section>
@@ -55,6 +55,11 @@
 <label><input name="has_contact" type="checkbox" value="true"> Public business contact available</label>
 </div><button class="primary">Find contractors</button>
 </form><p id="contractor-count" role="status"></p><div id="contractor-results" class="results"></div>
+</section>
+<section id="analytics-page" class="panel" hidden>
+<h2>Analytics</h2>
+<p class="source">Where tenders are, what they are for and when they close, counted from the notices TenderGuru has listed.</p>
+<div id="analytics-body" aria-live="polite"></div>
 </section>
 <section id="awards-page" class="panel" hidden>
 <h2>Previous tender winners</h2>

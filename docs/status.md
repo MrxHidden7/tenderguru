@@ -252,3 +252,14 @@ Built and tested (259 tests pass):
 - **Deadline emails** (`services/api/notifications.py`, `infrastructure/tenderguru-notify.*`): opt-in checkbox on the Deadlines page, sent only to confirmed addresses, one mention per tender per closing date, open tender notices only. Needs the same SMTP settings.
 
 Not built: Cognito or single sign-on, teams and roles, push notifications, an off-server backup copy, monitoring and alarms, multi-server rate limiting.
+
+
+## Stage 13: analytics and map
+
+New page `/analytics` (link in the top bar) backed by `GET /api/analytics` (public, uncached, `services/api/analytics.py`). It shows, counted from the notices currently listed:
+- four headline figures: open tenders, closing within 7 days, districts with open tenders, and the total of official budgets on open tenders;
+- a district map and a district table (open and listed counts; each district links to the tender list filtered to it, `/?district=Name`);
+- open tenders closing on each of the next 14 days; notices published per week for the last 8 weeks (weeks start on Monday);
+- the ten busiest departments and work types among open tenders, with the number that have no work type yet.
+
+Limits, stated on the page too: counts cover only what the connected sources list, not every tender in West Bengal; money totals use official budgets only (estimated and undisclosed budgets are counted but never added); the map places a marker at an approximate district headquarters and draws no boundaries, because I do not have an official boundary file to draw from and a hand-drawn outline would mislead. The charts are drawn as SVG with text alternatives and the district table carries the same numbers. Tests: 13 in `tests/test_analytics.py` (hand-computed expectations) plus the Analytics page in `tests/browser_smoke.py` (tiles, 23 markers, charts, no horizontal overflow at three widths, district link filters the list).
