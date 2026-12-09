@@ -23,7 +23,7 @@ from .assistant import ask_claude, scoped_records
 from .awards import Award, find_awards
 from .import_bankura import parse, store_rows
 from .budget import budget as compute_budget
-from . import ai, aiadmin, chat, classify, contractors, pipeline, worktype
+from . import ai, aiadmin, chat, classify, contractors, docread, pipeline, worktype
 from .sharing import FORMATS, MAX_BULK, PUBLIC_FIELDS, bulk_text, channels, share_text, short_date
 from .registry import (CATEGORIES, DEPARTMENT_NAMES, DISTRICT_REGISTRY, HIERARCHY, SOURCES, coverage_summary, resolve_category, resolve_district)
 from .catalog import ROOT, DISTRICTS, DEPARTMENTS, SOURCE, connect, decorate, initialize, today
@@ -245,7 +245,7 @@ def tenders(request: Request, q: str = '', district: str = '', department: str =
             amount = Decimal(budget['amount'])
             if (budget_min is not None and amount < budget_min) or (budget_max is not None and amount > budget_max):
                 continue
-        searchable = ' '.join(row[key] for key in ('title', 'reference', 'department', 'district')).casefold()
+        searchable = ' '.join([row[key] for key in ('title', 'reference', 'department', 'district')] + [(row.get('work_summary') or {}).get('text', '')]).casefold()
         if all(term in searchable for term in terms):
             results.append(row)
     key = 'opens' if sort == 'latest' else 'closes'
@@ -714,7 +714,7 @@ class CredentialsBody(BaseModel):
 
 
 Money = Annotated[str, StringConstraints(pattern=r'^\d{1,6}(\.\d{1,2})?$')]
-FeatureName = Literal['tender_analysis', 'chat']
+FeatureName = Literal['tender_analysis', 'chat', 'document_reading']
 
 
 class AISettingsBody(BaseModel):
@@ -724,6 +724,7 @@ class AISettingsBody(BaseModel):
     daily_token_limit: int | None = Field(None, ge=0, le=1_000_000_000)
     user_daily_calls: int | None = Field(None, ge=0, le=1000)
     features: dict[FeatureName, bool] | None = None
+    auto_read: bool | None = None
     feature_daily_calls: dict[FeatureName, Annotated[int, Field(ge=0, le=100_000)]] | None = None
     model: Annotated[str, StringConstraints(pattern=r'^[a-z0-9.-]{3,60}$')] | None = None
 
@@ -866,13 +867,13 @@ def admin_ai_settings(body: AISettingsBody, request: Request):
     try:
         with connect() as db:
             ai.update_settings(db, body.enabled, body.daily_usd_limit, body.user_daily_calls, body.monthly_usd_limit,
-                               body.daily_token_limit, body.features, body.feature_daily_calls, body.model)
+                               body.daily_token_limit, body.features, body.feature_daily_calls, body.model, body.auto_read)
     except ai.AIError as error:
         ai_failure(error)
     after = ai.usage_summary()
     changed = {key: {'from': before[key], 'to': after[key]} for key in
                ('enabled', 'model', 'daily_usd_limit', 'monthly_usd_limit', 'daily_token_limit', 'user_daily_calls',
-                'features', 'feature_daily_calls') if before[key] != after[key]}
+                'features', 'feature_daily_calls', 'auto_read') if before[key] != after[key]}
     if changed:
         with connect() as db:
             aiadmin.audit(db, uid, 'settings_changed', changed)
@@ -1026,6 +1027,29 @@ def admin_set_work_type(tender_id: Annotated[str, Path(max_length=80)], body: Wo
         db.execute('UPDATE tenders SET data=? WHERE id=?', (json.dumps(row), tender_id))
         aiadmin.audit(db, uid, 'work_type_set', {'tender': tender_id, 'from': before, 'to': chosen['name']})
     return {'id': tender_id, 'category': chosen['name'], 'categories': row['categories'], 'category_basis': row['category_basis']}
+
+
+class ReadBody(BaseModel):
+    limit: int = Field(5, ge=1, le=10)
+
+
+@app.get('/api/admin/document-reading')
+def admin_document_reading(request: Request):
+    """Price a reading pass (nothing is spent) and show how earlier passes went."""
+    operator(request)
+    return docread.estimate() | {'auto_read': ai.usage_summary()['auto_read'], 'configured': ai.configured()}
+
+
+@app.post('/api/admin/document-reading')
+def admin_read_documents(body: ReadBody, request: Request):
+    """Read a few official PDFs now (up to 10 per request; the sync job and CLI do larger batches). This spends money."""
+    uid = operator(request)[0]
+    if not ai.configured():
+        raise HTTPException(503, 'No Claude key is configured.')
+    summary = docread.run(body.limit, uid)
+    with connect() as db:
+        aiadmin.audit(db, uid, 'documents_read', {key: summary[key] for key in ('considered', 'read', 'work_types_set', 'departments_set', 'stopped')})
+    return summary
 
 
 @app.get('/api/admin/audit')

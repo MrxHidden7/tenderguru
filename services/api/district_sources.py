@@ -9,6 +9,7 @@ from urllib.error import URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .catalog import connect, initialize, today
+from . import ai, docread
 from .classify import reclassify_all
 from .worktype import reclassify_all as reclassify_work_types
 from .import_bankura import NoRows, parse, store_rows
@@ -96,8 +97,16 @@ def main():
     results = [sync(district) for district in ([args.district] if args.district else SOURCES)]
     with connect() as db:  # also applies improved rules to notices that have dropped off the district pages
         classification = {'departments': reclassify_all(db), 'work_types': reclassify_work_types(db)}
+    reading = None
+    with connect() as db:
+        automatic = ai.settings(db)['auto_read']
+    if automatic:  # costs money, so only when an operator turned it on; the usual spending limits still apply
+        try:
+            reading = docread.run(docread.AUTO_LIMIT)
+        except Exception as problem:  # never let document reading fail the district sync
+            reading = {'error': (type(problem).__name__ + ': ' + str(problem))[:200]}
     print(json.dumps(results, indent=2))
-    print(json.dumps({'classification': classification}))
+    print(json.dumps({'classification': classification, 'document_reading': reading}))
     return int(any(item['error'] for item in results))
 
 

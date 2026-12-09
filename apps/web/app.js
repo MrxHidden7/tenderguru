@@ -62,6 +62,7 @@ function money(tender) {
 function departmentText(tender) {
   const basis = tender.department_basis;
   if (!basis || basis.method === 'operator') return tender.department;
+  if (String(basis.method).startsWith('ai-read')) return tender.department + ' (read from the official document, page ' + basis.page + ')';
   return tender.department + ' (inferred from \u201c' + basis.matched + '\u201d' + (basis.confidence === 'medium' ? ', medium confidence' : '') + ')';
 }
 function workTypeText(tender) {
@@ -69,6 +70,7 @@ function workTypeText(tender) {
   const names = tender.work_types.join(', ');
   if (!basis || basis.method === 'operator') return names;
   const first = basis.items[0];
+  if (String(basis.method).startsWith('ai-read')) return names + ' (read from the official document, page ' + first.page + ')';
   return names + ' (inferred from \u201c' + first.matched + '\u201d' + (first.confidence === 'medium' ? ', medium confidence' : '') + ')';
 }
 function shareMessage(tender, url) {
@@ -189,6 +191,7 @@ function record(tender, detail = false) {
   const fields = node('div', null, 'fields');
   fields.append(node('p', tender.district + ' · ' + departmentText(tender), 'meta'),
                 ...(tender.work_types?.length ? [node('p', 'Work: ' + workTypeText(tender), 'meta')] : []),
+                ...(tender.work_summary ? [node('p', tender.work_summary.text + ' (AI-read from the document, page ' + tender.work_summary.page + '; check the source)', 'meta')] : []),
                 node('p', 'Reference ' + tender.reference, 'meta'),
                 node('p', 'Listing closes ' + dateText(tender.closes), 'meta'));
   const financial = node('strong', money(tender));
@@ -628,7 +631,8 @@ function fillAI(state) {
   el('ai-model').replaceChildren(...state.models.map(id => { const option = node('option', id); option.value = id; return option; }));
   form.model.value = state.model;
   for (const name of ['daily_usd_limit', 'monthly_usd_limit', 'daily_token_limit', 'user_daily_calls']) form[name].value = state[name];
-  for (const name of ['tender_analysis', 'chat']) {
+  form.auto_read.checked = state.auto_read;
+  for (const name of ['tender_analysis', 'chat', 'document_reading']) {
     form['feature_' + name].checked = state.features[name];
     form['calls_' + name].value = state.feature_daily_calls[name];
   }
@@ -636,7 +640,25 @@ function fillAI(state) {
     ' Today ' + usd(state.spent_today_usd) + ' of ' + usd(state.daily_usd_limit) + ' · this month ' + usd(state.spent_month_usd) +
     ' of ' + usd(state.monthly_usd_limit) + ' · ' + state.calls_today + ' requests, ' + (state.input_tokens_today + state.output_tokens_today).toLocaleString('en-IN') + ' tokens today.';
   el('ai-keys').replaceChildren(keyForm('primary', state), keyForm('fallback', state));
+  loadDocReading().catch(error => announce(error.message));
 }
+async function loadDocReading() {
+  const d = await api('/admin/document-reading');
+  const done = Object.entries(d.already_read).map(([status, n]) => n + ' ' + status.replaceAll('_', ' ')).join(', ');
+  el('doc-reading-summary').textContent = d.tenders_to_read + ' open tenders have no work type or department yet and a readable official PDF. Worst case about ' + usd(d.worst_case_total_usd) +
+    ' to read them all with ' + d.model + ' (typically much less; the daily and monthly limits still apply)' + (done ? '. So far: ' + done : '') + '.';
+  el('doc-reading-run').disabled = !d.configured || !d.tenders_to_read;
+}
+el('doc-reading-run').onclick = async () => {
+  const limit = Math.min(10, Math.max(1, Number(el('doc-reading-limit').value) || 1));
+  el('doc-reading-run').disabled = true;
+  el('doc-reading-summary').textContent = 'Reading ' + limit + ' documents; this can take a minute…';
+  try {
+    const r = await api('/admin/document-reading', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({limit})});
+    announce('Read ' + r.read + ' documents: ' + r.work_types_set + ' work types and ' + r.departments_set + ' departments set' + (r.stopped ? '. Stopped: ' + r.stopped : '.'));
+    await loadAdminAI(); await loadClassification(); await loadWorkTypes();
+  } catch(error) { announce(error.message); await loadDocReading().catch(() => {}); }
+};
 async function loadAdminAI() {
   const state = await api('/admin/ai');
   fillAI(state);
@@ -651,8 +673,9 @@ el('ai-limits-form').onsubmit = async event => {
   const f = event.target.elements;
   const body = {enabled: f.enabled.checked, model: f.model.value, daily_usd_limit: f.daily_usd_limit.value.trim(), monthly_usd_limit: f.monthly_usd_limit.value.trim(),
     daily_token_limit: Number(f.daily_token_limit.value), user_daily_calls: Number(f.user_daily_calls.value),
-    features: {tender_analysis: f.feature_tender_analysis.checked, chat: f.feature_chat.checked},
-    feature_daily_calls: {tender_analysis: Number(f.calls_tender_analysis.value), chat: Number(f.calls_chat.value)}};
+    auto_read: f.auto_read.checked,
+    features: {tender_analysis: f.feature_tender_analysis.checked, chat: f.feature_chat.checked, document_reading: f.feature_document_reading.checked},
+    feature_daily_calls: {tender_analysis: Number(f.calls_tender_analysis.value), chat: Number(f.calls_chat.value), document_reading: Number(f.calls_document_reading.value)}};
   try { await api('/admin/ai', {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}); announce('AI settings saved.'); await loadAdminAI(); }
   catch(error) { announce(error.message); }
 };
@@ -670,7 +693,7 @@ async function loadClassification() {
   const data = await api('/admin/classification');
   const c = data.summary;
   el('classification-summary').textContent = c.total + ' tenders: ' + c.source_or_operator + ' set by source or operator, ' +
-    c.inferred_high + ' inferred (high confidence), ' + c.inferred_medium + ' inferred (medium), ' + c.unclassified + ' unclassified. Rules ' + data.rules_version + '.';
+    c.document_read + ' read from documents, ' + c.inferred_high + ' inferred (high confidence), ' + c.inferred_medium + ' inferred (medium), ' + c.unclassified + ' unclassified. Rules ' + data.rules_version + '.';
   el('classification-review').replaceChildren(...(data.review.length ? data.review.map(item => {
     const li = node('li');
     const select = node('select');
@@ -693,7 +716,7 @@ el('classification-rerun').onclick = async () => {
 async function loadWorkTypes() {
   const data = await api('/admin/work-types?limit=25');
   const c = data.summary;
-  el('work-types-summary').textContent = c.total + ' tenders: ' + c.operator + ' set by an operator, ' + c.inferred_high + ' inferred (high confidence), ' +
+  el('work-types-summary').textContent = c.total + ' tenders: ' + c.operator + ' set by an operator, ' + c.document_read + ' read from documents, ' + c.inferred_high + ' inferred (high confidence), ' +
     c.inferred_medium + ' inferred (medium), ' + c.unclassified + ' with no work type (many notices do not say; the documents do). Rules ' + data.rules_version + '. Showing the first ' + data.review.length + '.';
   el('work-types-review').replaceChildren(...(data.review.length ? data.review.map(item => {
     const li = node('li');

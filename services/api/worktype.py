@@ -174,12 +174,14 @@ def reclassify_all(db):
 
 
 def summary(db):
-    counts = {'total': 0, 'operator': 0, 'inferred_high': 0, 'inferred_medium': 0, 'unclassified': 0}
+    counts = {'total': 0, 'operator': 0, 'document_read': 0, 'inferred_high': 0, 'inferred_medium': 0, 'unclassified': 0}
     for (data,) in db.execute('SELECT data FROM tenders'):
         row = json.loads(data)
         counts['total'] += 1
         if row.get('category') in (None, '', 'Unclassified'):
             counts['unclassified'] += 1
+        elif str((row.get('category_basis') or {}).get('method', '')).startswith('ai-read-'):
+            counts['document_read'] += 1
         elif inferred(row):
             counts['inferred_' + row['category_basis']['items'][0]['confidence']] += 1
         else:

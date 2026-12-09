@@ -118,7 +118,8 @@ def _all_tenders():
 
 def _tender_card(row):
     return {'id': row['id'], 'title': row['title'], 'district': row['district'], 'department': row['department'],
-            'work_types': [category_by_slug(s)['name'] for s in row.get('categories', [])],  # inferred from the notice text, not the documents
+            'work_types': [category_by_slug(s)['name'] for s in row.get('categories', [])],  # inferred from the notice text or read from the document
+            'work_summary': (row.get('work_summary') or {}).get('text'),
             'reference': row['reference'], 'closes': row['closes'], 'status': row['status'],
             'budget': row['budget']['display'] if row['budget'].get('amount') else row['budget']['label'],
             'budget_basis': row['budget'].get('method'), 'link': '/tenders/' + row['id'], 'official_source': row['source']}
@@ -171,7 +172,7 @@ def search_tenders(args):
             continue
         if horizon and not today().isoformat() <= row['closes'] <= horizon.isoformat():
             continue
-        text = ' '.join([row['title'], row['reference'], row['district'], row['department']]).casefold()
+        text = ' '.join([row['title'], row['reference'], row['district'], row['department'], (row.get('work_summary') or {}).get('text', '')]).casefold()
         if all(term in text for term in terms):
             rows.append(row)
     rows.sort(key=lambda r: (r['status'] == 'Closed', r['closes']))

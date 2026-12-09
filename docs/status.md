@@ -200,3 +200,24 @@ Tenders now carry a work type (road, drainage, medicines, vehicle hiring ...) fr
 - Reading the document with Claude would fill many of these gaps; that is not wired up yet (it needs a live API key to test, and costs money per notice).
 - Rules, not a model. Accuracy was checked by reading all 82 assigned notices and fixing 5 mistakes found that way, not against an independent labelled set. Medium-confidence labels, "vehicle hiring" for "supply of vehicle" and generic "goods supply" are the likeliest to be wrong.
 - The 38-category list is an initial registry. Awards still carry a free-text category that does not use it, so tender and award categories are not comparable yet.
+
+
+## Stage 10 — Reading tender documents with Claude
+
+Most district notices say nothing about the work (about 63% had no work type after Stage 9); the official PDF does. This stage reads those PDFs to fill the gap.
+
+### Done
+- `services/api/docread.py`: for open tenders that still lack a work type or department and have an official PDF, it sends the first pages (at most 14,000 characters) to Claude and asks for up to 3 work types from the 38 registered categories, the issuing department from the department list, and a one-sentence description of the work. Each item must come with a page number and a verbatim quote. A claim is kept only if the quote appears on the cited page and the value is on the allowed list; anything else is discarded and counted.
+- Precedence: values set by the source or an operator are never overwritten. A document read replaces a wording-rule guess, and the wording rules never undo a document read. Tender cards say "read from the official document, page N" and the one-line description is marked as AI-read.
+- Cost controls: it uses the existing AI ledger, so the daily and monthly dollar limits, token limit, master switch and a new per-feature switch and daily call limit ("document_reading") all apply. It does not use up any user's personal allowance. A dry run (`python -m services.api.docread --dry-run`, or Admin > "Read tender documents") prices a pass in worst-case dollars before anything is spent. A run stops at the first limit, at rejected credentials, or after 3 model errors in a row.
+- Automatic reading after each sync (at most 40 tenders) is off by default; an operator turns it on in AI controls. A reading failure never fails the sync.
+- Retries: a tender is read once per prompt version; unreadable documents (scanned PDFs, download failures) are recorded and retried once at most.
+- Admin: estimate and "Read documents now" (1–10 per click, audited), reading counts in the classification summaries; search and the chatbot also match the description.
+- 24 new tests with a scripted model and generated PDFs (213 total). The admin card was also checked in a browser with the scripted model.
+
+### Limits
+- Not tested against the real Claude API or the live district PDFs: there is no key in this environment. Expect to adjust the prompt after the first real batch, and check the first results by hand.
+- Only the first pages are read, so work described later in a long document is missed. Scanned PDFs have no text layer and are skipped (no OCR).
+- Quotes prove the text exists on the page, not that the model understood it; the label is still the model's judgement. Medium-sized batches should be spot-checked.
+- Cost: the worst case is about $0.04 a document on the default model (about $5 for 140 documents); typical use should be lower but has not been measured on real documents.
+- Department and work type only. Payment terms, eligibility and risks are still the existing per-tender analysis, run on demand.

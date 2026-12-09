@@ -112,13 +112,15 @@ def initialize_ai(db):
         registrations TEXT NOT NULL DEFAULT '[]', certifications TEXT NOT NULL DEFAULT '[]', updated_at TEXT NOT NULL);
     """)
     from .aiadmin import initialize_admin
+    from .docread import initialize_reader
     initialize_admin(db)
+    initialize_reader(db)
 
 
 # ---------------------------------------------------------------- settings and spend
 
-FEATURES = ('tender_analysis', 'chat')
-EXEMPT_FROM_USER_ALLOWANCE = ('chat_step', 'admin_test')
+FEATURES = ('tender_analysis', 'chat', 'document_reading')
+EXEMPT_FROM_USER_ALLOWANCE = ('chat_step', 'admin_test', 'document_reading')
 
 
 def feature_group(feature):
@@ -134,16 +136,18 @@ def settings(db):
             'daily_token_limit': int(stored.get('daily_token_limit', '0')),  # 0 = no token limit
             'user_daily_calls': int(stored.get('user_daily_calls', os.environ.get('TENDERGURU_AI_USER_CALLS', '12'))),
             'features': {f: stored.get('feature_' + f, '1') == '1' for f in FEATURES},
+            'auto_read': stored.get('auto_read', '0') == '1',  # reading documents costs money, so it never starts unless an operator turns it on
             'feature_daily_calls': {f: int(stored.get('calls_' + f, '0')) for f in FEATURES}}  # 0 = no feature limit
 
 
 def update_settings(db, enabled=None, daily_usd_limit=None, user_daily_calls=None, monthly_usd_limit=None,
-                    daily_token_limit=None, features=None, feature_daily_calls=None, model=None):
+                    daily_token_limit=None, features=None, feature_daily_calls=None, model=None, auto_read=None):
     pairs = [('enabled', None if enabled is None else ('1' if enabled else '0')),
              ('daily_usd_limit', None if daily_usd_limit is None else str(Decimal(daily_usd_limit))),
              ('monthly_usd_limit', None if monthly_usd_limit is None else str(Decimal(monthly_usd_limit))),
              ('daily_token_limit', None if daily_token_limit is None else str(int(daily_token_limit))),
-             ('user_daily_calls', None if user_daily_calls is None else str(int(user_daily_calls)))]
+             ('user_daily_calls', None if user_daily_calls is None else str(int(user_daily_calls))),
+             ('auto_read', None if auto_read is None else ('1' if auto_read else '0'))]
     for name, on in (features or {}).items():
         if name not in FEATURES:
             raise AIError('Unknown AI feature "%s".' % name)
@@ -186,7 +190,7 @@ def usage_summary():
         spent, month = spent_today(db), spent_month(db)
     return {'enabled': config['enabled'], 'model': model_name(), 'daily_usd_limit': str(config['daily_usd_limit']),
             'monthly_usd_limit': str(config['monthly_usd_limit']), 'daily_token_limit': config['daily_token_limit'],
-            'user_daily_calls': config['user_daily_calls'], 'features': config['features'],
+            'user_daily_calls': config['user_daily_calls'], 'features': config['features'], 'auto_read': config['auto_read'],
             'feature_daily_calls': config['feature_daily_calls'], 'spent_today_usd': str(spent),
             'spent_month_usd': str(month), 'calls_today': calls,
             'input_tokens_today': tokens[0], 'output_tokens_today': tokens[1], 'cached_tokens_today': tokens[2]}

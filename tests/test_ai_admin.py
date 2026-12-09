@@ -66,7 +66,7 @@ class AccessAndSettingsTests(AdminBase):
         self.assertEqual(response.status_code, 200, response.text)
         state = response.json()
         self.assertEqual((state['monthly_usd_limit'], state['daily_token_limit'], state['model']), ('40', 500000, 'claude-sonnet-5-5'))
-        self.assertEqual(state['features'], {'tender_analysis': True, 'chat': False})
+        self.assertEqual(state['features'], {'tender_analysis': True, 'chat': False, 'document_reading': True})
         self.assertEqual(state['feature_daily_calls']['tender_analysis'], 3)
         self.assertIn('claude-opus-5-5', state['models'])
         entry = self.client.get('/api/admin/audit').json()[0]
