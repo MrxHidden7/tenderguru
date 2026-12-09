@@ -23,7 +23,7 @@ Parameters:
     AllowedPattern: '[A-Za-z0-9][A-Za-z0-9._/-]+[.]zip'
   EnableDistrictSync:
     Type: String
-    Default: 'false'
+    Default: 'true'
     AllowedValues: ['true', 'false']
     Description: Enable scheduled checks of the four supported district listings.
   Ami:
