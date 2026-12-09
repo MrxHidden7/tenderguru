@@ -84,6 +84,10 @@ async def security_headers(request, call_next):
     response.headers['Content-Security-Policy'] = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
     if request.url.path.startswith('/api/'):
         response.headers['Cache-Control'] = 'no-store'
+    else:
+        # Pages and scripts carry no version in their URL: make browsers re-check each time (an unchanged file answers 304)
+        # so nobody keeps seeing an old release after a deploy.
+        response.headers['Cache-Control'] = 'no-cache'
     return response
 
 
