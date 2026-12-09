@@ -1,0 +1,11 @@
+[Unit]
+Description=Send TenderGuru deadline reminders every morning
+
+[Timer]
+# 02:30 UTC is 08:00 in India
+OnCalendar=*-*-* 02:30:00
+RandomizedDelaySec=5m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -54,6 +54,10 @@ def initialize():
         initialize_contractors(db)
         from .ai import initialize_ai
         initialize_ai(db)
+        from .accounts import initialize as initialize_accounts
+        initialize_accounts(db)
+        from .notifications import initialize_notifications
+        initialize_notifications(db)
 
 def decorate(row):
     current = today()

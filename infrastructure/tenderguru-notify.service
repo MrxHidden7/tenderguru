@@ -1,0 +1,10 @@
+[Unit]
+Description=Email TenderGuru deadline reminders
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+# Does nothing (and says so) until outgoing mail is configured in /opt/tenderguru/service.env
+ExecStart=/usr/bin/docker exec tenderguru python -m services.api.notifications send
+TimeoutStartSec=10min

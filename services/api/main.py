@@ -12,7 +12,7 @@ from typing import Literal
 from fastapi import FastAPI, HTTPException, Path, Query, Request, Response
 import re
 from html import escape as html_escape
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from decimal import Decimal
 
@@ -24,7 +24,7 @@ from . import awards as awards_module
 from .awards import Award, find_awards
 from .import_bankura import parse, store_rows
 from .budget import budget as compute_budget
-from . import ai, aiadmin, chat, classify, contractors, docread, pipeline, worktype
+from . import accounts, ai, aiadmin, chat, classify, contractors, docread, notifications, pipeline, ratelimit, worktype
 from .sharing import FORMATS, MAX_BULK, PUBLIC_FIELDS, bulk_text, channels, share_text, short_date
 from .registry import (CATEGORIES, DEPARTMENT_NAMES, DISTRICT_REGISTRY, HIERARCHY, SOURCES, coverage_summary, resolve_category, resolve_district)
 from .catalog import ROOT, DISTRICTS, DEPARTMENTS, SOURCE, connect, decorate, initialize, today
@@ -78,6 +78,10 @@ async def security_headers(request, call_next):
         expected = os.environ.get('TENDERGURU_ORIGIN', str(request.base_url).rstrip('/'))
         if origin and origin != expected:
             return Response(status_code=403)
+    wait = ratelimit.check(request)
+    if wait is not None:
+        return JSONResponse({'detail': 'Too many requests. Please wait a moment and try again.'}, status_code=429,
+                            headers={'Retry-After': str(wait), 'Cache-Control': 'no-store'})
     response = await call_next(request)
     response.headers['X-Content-Type-Options'] = 'nosniff'
     response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
@@ -305,7 +309,11 @@ def share_bulk(body: BulkShare, request: Request):
 @app.get('/api/session')
 def session(request: Request):
     account = user(request)
-    return {'email': account[1] if account else None, 'admin': bool(account and is_admin(account[0]))}
+    verified = False
+    if account:
+        with connect() as db:
+            verified = accounts.is_verified(db, account[0])
+    return {'email': account[1] if account else None, 'admin': bool(account and is_admin(account[0])), 'verified': verified}
 
 
 @app.post('/api/session/{action}')
@@ -333,6 +341,68 @@ def authenticate(action: Literal['signup', 'login'], body: Credentials, response
                         secure=os.environ.get('TENDERGURU_SECURE_COOKIE') == '1')
     return {'email': email}
 
+
+class EmailOnly(BaseModel):
+    email: Annotated[str, StringConstraints(strip_whitespace=True, max_length=254, pattern=r'^[^\s@]+@[^\s@]+\.[^\s@]+$')]
+
+
+class TokenBody(BaseModel):
+    token: Annotated[str, StringConstraints(min_length=20, max_length=200)]
+
+
+class ResetBody(TokenBody):
+    password: Annotated[str, StringConstraints(min_length=12, max_length=128)]
+
+
+def send_link(request, subject_body, token, query):
+    link = f"{public_base(request)}/?{query}={token}"
+    return accounts.send(subject_body[0], *subject_body[1](link))
+
+
+@app.post('/api/account/password-reset')
+def password_reset_request(body: EmailOnly, request: Request):
+    """Always answers the same way, so the form cannot be used to find out who has an account."""
+    with connect() as db:
+        row = db.execute('SELECT id FROM users WHERE email=?', (body.email.casefold(),)).fetchone()
+        if row:
+            token = accounts.issue(db, row[0], accounts.RESET)
+            send_link(request, (body.email.casefold(), accounts.reset_email), token, 'reset')
+    return {'message': 'If that email has an account, a reset link has been sent. It works for one hour.'}
+
+
+@app.post('/api/account/password-reset/confirm')
+def password_reset_confirm(body: ResetBody):
+    with connect() as db:
+        account_id = accounts.redeem(db, body.token, accounts.RESET)
+        if account_id is None:
+            raise HTTPException(400, 'This reset link is invalid or has expired. Ask for a new one.')
+        salt = secrets.token_hex(16)
+        db.execute('UPDATE users SET password=? WHERE id=?', (salt + ':' + password_hash(body.password, salt), account_id))
+        db.execute('DELETE FROM sessions WHERE user_id=?', (account_id,))  # anyone holding the old password is signed out
+        accounts.mark_verified(db, account_id)  # the link was delivered to this mailbox
+    return {'message': 'Password changed. Please sign in.'}
+
+
+@app.post('/api/account/verify-email')
+def verify_email_request(request: Request):
+    account = user(request)
+    if not account:
+        raise HTTPException(401, 'Sign in first.')
+    with connect() as db:
+        if accounts.is_verified(db, account[0]):
+            return {'verified': True, 'sent': False}
+        token = accounts.issue(db, account[0], accounts.VERIFY)
+    return {'verified': False, 'sent': send_link(request, (account[1], accounts.verify_email), token, 'verify')}
+
+
+@app.post('/api/account/verify-email/confirm')
+def verify_email_confirm(body: TokenBody):
+    with connect() as db:
+        account_id = accounts.redeem(db, body.token, accounts.VERIFY)
+        if account_id is None:
+            raise HTTPException(400, 'This confirmation link is invalid or has expired.')
+        accounts.mark_verified(db, account_id)
+    return {'verified': True}
 
 @app.delete('/api/session')
 def logout(request: Request, response: Response):
@@ -453,6 +523,24 @@ def import_awards(body: AwardImport, request: Request):
         audit_import(db, 'Contract awards', len(body.awards), account[0])
     return {'records': len(body.awards)}
 
+
+class NotifyBody(BaseModel):
+    email_deadlines: bool
+    days: Annotated[int, Field(ge=1, le=14)] = 3
+
+
+@app.get('/api/notifications')
+def notification_preferences(request: Request):
+    account = current_user(request)
+    with connect() as db:
+        return notifications.preferences(db, account[0])
+
+
+@app.put('/api/notifications')
+def update_notification_preferences(body: NotifyBody, request: Request):
+    account = current_user(request)
+    with connect() as db:
+        return notifications.set_preferences(db, account[0], body.email_deadlines, body.days)
 
 @app.get('/api/deadlines')
 def deadline_alerts(request: Request):

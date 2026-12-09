@@ -263,8 +263,26 @@ async function refreshAccount() {
   el('account').textContent = account ? 'Sign out' : 'Sign in';
   savedIds = new Set(account ? (await api('/tenders?saved=true')).map(row => row.id) : []);
   savedContractorIds = new Set(account ? (await api('/saved-contractors')).map(row => row.id) : []);
+  await refreshNotify();
 }
-function selection(tab) {
+async function refreshNotify() {
+  el('notify-box').hidden = !account;
+  if (!account) return;
+  const prefs = await api('/notifications');
+  el('notify').checked = prefs.email_deadlines;
+  el('notify-verify').hidden = prefs.verified;
+  el('notify-note').textContent = prefs.verified ? '' : 'Confirm your email address to receive these.';
+}
+el('notify').onchange = async () => {
+  try { await api('/notifications', {method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({email_deadlines: el('notify').checked, days: 3})}); }
+  catch(error) { announce(error.message); }
+};
+el('notify-verify').onclick = async () => {
+  try {
+    const reply = await api('/account/verify-email', {method:'POST'});
+    announce(reply.sent ? 'Confirmation email sent. Check your inbox.' : 'Email sending is not set up yet. Ask the site operator for a confirmation link.');
+  } catch(error) { announce(error.message); }
+};function selection(tab) {
   currentTab = tab;
   el('filters').hidden = tab !== 'browse';
   for (const id of ['browse', 'saved', 'deadlines']) {
@@ -307,7 +325,40 @@ el('auth-form').addEventListener('submit', async event => {
   } catch(error) { el('auth-error').textContent = error.message; }
   finally { el('auth-submit').disabled = false; }
 });
-const theme = document.documentElement.dataset;
+el('auth-forgot').onclick = async () => {
+  const email = el('auth-form').elements.email.value.trim();
+  el('auth-error').textContent = '';
+  if (!email) { el('auth-error').textContent = 'Enter your email above first.'; return; }
+  try {
+    const reply = await api('/account/password-reset', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email})});
+    el('auth-error').textContent = reply.message;
+  } catch(error) { el('auth-error').textContent = error.message; }
+};
+el('reset-dismiss').onclick = () => el('reset').close();
+const linkParams = new URLSearchParams(location.search);
+const resetToken = linkParams.get('reset');
+const verifyToken = linkParams.get('verify');
+if (resetToken) el('reset').showModal();
+el('reset-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  el('reset-submit').disabled = true;
+  el('reset-error').textContent = '';
+  try {
+    const password = new FormData(event.target).get('password');
+    const reply = await api('/account/password-reset/confirm', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token: resetToken, password})});
+    event.target.reset();
+    el('reset').close();
+    history.replaceState(null, '', location.pathname);
+    announce(reply.message);
+    el('auth').showModal();
+  } catch(error) { el('reset-error').textContent = error.message; }
+  finally { el('reset-submit').disabled = false; }
+});
+if (verifyToken) {
+  api('/account/verify-email/confirm', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token: verifyToken})})
+    .then(() => announce('Email confirmed. Thank you.'), error => announce(error.message))
+    .finally(() => history.replaceState(null, '', location.pathname));
+}const theme = document.documentElement.dataset;
 theme.theme = localStorage.getItem('theme') || 'light';
 el('theme').onclick = () => { theme.theme = theme.theme === 'dark' ? 'light' : 'dark'; localStorage.setItem('theme', theme.theme); };
 

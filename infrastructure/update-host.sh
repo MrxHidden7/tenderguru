@@ -57,6 +57,17 @@ else
   exit 1
 fi
 
+echo "== reminder timer"
+install -m 0644 infrastructure/tenderguru-notify.* /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now tenderguru-notify.timer
+
+echo "== nightly backup timer"
+install -m 0644 infrastructure/tenderguru-backup.* /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now tenderguru-backup.timer
+systemctl start --no-block tenderguru-backup.service
+
 if [ "${ENABLE_SYNC:-0}" = "1" ]; then
   echo "== district sync timer"
   install -m 0644 infrastructure/tenderguru-sync.* /etc/systemd/system/

@@ -43,7 +43,7 @@ class ApiTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)  # Windows keeps SQLite files locked
         self.addCleanup(folder.cleanup)
-        self.enterContext(mock.patch.dict(os.environ, {'TENDERGURU_DB': folder.name + '/test.db'}))
+        self.enterContext(mock.patch.dict(os.environ, {'TENDERGURU_RATE_LIMIT': 'off', 'TENDERGURU_DB': folder.name + '/test.db'}))
         self.client = self.enterContext(TestClient(app))
 
     def test_catalog(self):

@@ -56,7 +56,7 @@ class Base(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
-        self.enterContext(mock.patch.dict(os.environ, {'TENDERGURU_DB': folder.name + '/t.db', 'ANTHROPIC_API_KEY': ''}))
+        self.enterContext(mock.patch.dict(os.environ, {'TENDERGURU_RATE_LIMIT': 'off', 'TENDERGURU_DB': folder.name + '/t.db', 'ANTHROPIC_API_KEY': ''}))
         for target in ('services.api.catalog.today', 'services.api.ai.today', 'services.api.main.today', 'services.api.docread.today',
                        'services.api.aiadmin.today'):
             self.enterContext(mock.patch(target, return_value=date(2026, 12, 10)))
