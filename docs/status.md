@@ -292,3 +292,15 @@ Limits, stated on the page too: counts cover only what the connected sources lis
 
 ### Still not done
 Captcha-gated sources (state e-procurement portal, GeM, CPPP, IREPS: not bypassed), municipal and PSU sources, source discovery against wb.gov.in, OCR for scanned notices, semantic search, the AI features that need a Claude key to verify (BOQ analyser, corrigendum intelligence, tender comparison), Cognito/SSO, push notifications, real-device mobile builds, a practised restore from the S3 backup, and a manual screen-reader review.
+
+
+## Stage 17: comparison, similar tenders, change history, relevance search (no AI key needed)
+
+- **Compare tenders**: a Compare button on every tender; the bar above the list opens `/compare` with 2 to 4 tenders side by side (status, dates, days left, budget, EMD, work type, official notice) and plain notes (closes first, lowest disclosed budget, how many do not disclose one). Values come from the listings; "not stated" is shown, never guessed.
+- **Similar tenders**: on each tender page, up to 5 others by shared work type, department, district and title words; closed ones come last. A matching district alone is not enough to recommend.
+- **Change history** (the corrigendum view): a tender page lists what the district changed since TenderGuru first saw the notice (dates, title, documents, EMD), using the version history from Stage 16. It only shows changes that were actually observed on a later check; it does not read corrigendum PDFs.
+- **Best match sorting**: `sort=relevance` ranks search results by BM25 over title, reference, department, district, work summary and work type. It orders results; it does not change which ones match. This is keyword relevance, not semantic (embedding) search.
+- 7 new tests; the browser smoke test covers the compare flow and the accessibility audit covers the compare and tender pages.
+
+### Needs a Claude key or another service (not built, and not verifiable without it)
+BOQ analyser, reading corrigendum PDFs, semantic (embedding) search, OCR of scanned notices, deeper document reading. Also still open: captcha-gated portals (not bypassed), municipal and PSU sources, mobile device builds, and the items that are yours (operator grant, Claude key, SMTP, alert destination, restore drill, screen-reader review).

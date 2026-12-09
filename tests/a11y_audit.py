@@ -113,6 +113,17 @@ def main():
             if errors:
                 failures.append(f'[{theme}] page errors: {errors}')
             context.close()
+            # comparison page and a tender detail page (which loads similar tenders and change history)
+            context = browser.new_context(viewport={'width': 1280, 'height': 900})
+            page = context.new_page()
+            ids = [t['id'] for t in context.request.get(BASE + '/api/tenders').json()[:3]]
+            for path in (f'/compare?ids={",".join(ids)}', f'/tenders/{ids[0]}'):
+                page.goto(BASE + path)
+                page.wait_for_load_state('networkidle')
+                page.evaluate("theme => document.documentElement.dataset.theme = theme", theme)
+                for problem in page.evaluate(AUDIT):
+                    failures.append(f'[{theme}] {path.split("?")[0].rsplit("/", 1)[0] or "/"}: {problem}')
+            context.close()
         browser.close()
     unique = list(dict.fromkeys(failures))
     for line in unique:

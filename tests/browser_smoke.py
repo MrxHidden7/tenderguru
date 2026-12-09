@@ -75,6 +75,22 @@ with sync_playwright() as playwright:
     expect(page.locator('#toast')).to_contain_text('Claude is not configured')
     expect(page.get_by_role('textbox', name='Question')).to_have_value('Find 10 PWD contractors in Bankura')
     expect(page.locator('#chat-log .card')).to_have_count(0)
+    # comparison: pick two tenders on the list, open the comparison, see the table
+    page.goto(base)
+    expect(page.locator('.card')).to_have_count(7)
+    picks = page.locator('.card button[aria-label^="Compare:"]')
+    picks.nth(0).click()
+    expect(page.locator('#compare-count')).to_contain_text('Pick at least one more')
+    picks.nth(1).click()
+    expect(page.locator('#compare-count')).to_have_text('2 tenders selected.')
+    page.locator('#compare-go').click()
+    expect(page.locator('table.data-table thead th')).to_have_count(3)
+    expect(page.locator('table.data-table tbody tr').first).to_be_visible()
+    expect(page.locator('#compare-body')).to_contain_text('Worth noticing')
+    page.set_viewport_size({'width': 360, 'height': 800})
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'compare page overflows at 360px'
+    page.set_viewport_size({'width': 1440, 'height': 900})
+    page.evaluate("localStorage.removeItem('tg-compare')")
     # teams and the private vault, signed in
     page.goto(base + '/workspace')
     expect(page.get_by_role('heading', name='Teams', exact=True)).to_be_visible()
