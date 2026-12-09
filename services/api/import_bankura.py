@@ -82,6 +82,9 @@ def store_rows(db, rows):
             row['department'] = previous['department']
             row = previous | row
         row = worktype.apply(classify.apply(row))
+        if existing:
+            from . import manage
+            manage.record_version(db, previous, row)
         db.execute('INSERT INTO tenders VALUES (?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data',
                    (row['id'], json.dumps(row)))
 

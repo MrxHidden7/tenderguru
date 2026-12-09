@@ -210,6 +210,7 @@ function record(tender, detail = false) {
     article.append(attachments);
   }
   if (detail) article.append(aiPanel(tender));
+  if (detail && account) article.append(teamSharePanel(tender), link('Attach a document to this tender', '/workspace?tender=' + encodeURIComponent(tender.id) + '#vault'));
   if (detail) article.append(link('Add deadline to calendar', '/api/calendar/' + tender.id), link('Ask about this notice', '/assistant?tender=' + tender.id), link(tender.district + ' District source listing', tender.source), node('p', 'Snapshot checked ' + dateText(tender.checked) + '. Confirm submission times and changes in the official notice.', 'meta'));
   return article;
 }
@@ -742,6 +743,7 @@ async function loadAdmin(message = '') {
     await loadClassification();
     await loadWorkTypes();
     await loadAwardNotices();
+    await loadAdminOps();
   } catch(error) {
     if (version === loadVersion) el('admin-status').textContent = error.message;
   }
@@ -1045,7 +1047,9 @@ async function loadWorkspace() {
     form.similar_work_inr.value = credentials.similar_work_inr || '';
     form.registrations.value = credentials.registrations.join('\n');
     form.certifications.value = credentials.certifications.join('\n');
-    await Promise.all([loadSavedContractors(), loadCalendar()]);
+    await Promise.all([loadSavedContractors(), loadCalendar(), loadTeams(), loadVault()]);
+    const wantedTender = new URLSearchParams(location.search).get('tender');
+    if (wantedTender) el('vault-form').elements.tender_id.value = wantedTender;
     el('workspace-content').hidden = false;
     el('workspace-status').textContent = '';
   } catch(error) { if (version === loadVersion) el('workspace-status').textContent = error.message; }
@@ -1063,6 +1067,169 @@ el('company-form').onsubmit = async event => {
   event.preventDefault();
   const body = Object.fromEntries(new FormData(event.target));
   try { await api('/workspace/profile',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); announce('Company profile saved.'); }
+  catch(error) { announce(error.message); }
+};
+
+// ---- teams, document vault, operator tools ----
+const sendJSON = (path, method, body) => api(path, {method, headers: body === undefined ? {} : {'Content-Type':'application/json'},
+  body: body === undefined ? undefined : JSON.stringify(body)});
+function opsItem(text, ...actions) {
+  const item = node('li');
+  item.append(document.createTextNode(text + ' '), ...actions);
+  return item;
+}
+const sizeText = bytes => bytes < 1024 * 1024 ? Math.max(1, Math.round(bytes / 1024)) + ' KB' : (bytes / 1024 / 1024).toFixed(1) + ' MB';
+function attempt(action) {
+  return async () => { try { await action(); } catch(error) { announce(error.message); } };
+}
+
+async function loadTeams() {
+  const teams = await api('/teams');
+  const cards = teams.map(team => {
+    const box = node('article', null, 'card');
+    const detail = node('div');
+    box.append(node('h4', team.name + ' · ' + team.role), node('p', team.members + ' members · ' + team.tenders + ' shared tenders', 'meta'),
+      button('Open team', attempt(() => openTeam(team, detail))), detail);
+    return box;
+  });
+  el('team-list').replaceChildren(...(cards.length ? cards : [node('p', 'You are not in a team yet.')]));
+}
+async function openTeam(team, holder) {
+  const [members, shared] = await Promise.all([api('/teams/' + team.id + '/members'), api('/teams/' + team.id + '/tenders')]);
+  const owner = team.role === 'owner', editor = team.role !== 'viewer';
+  const base = '/teams/' + team.id;
+  const refresh = async () => { await openTeam(team, holder); };
+  const people = node('ul');
+  for (const member of members) {
+    const item = opsItem(member.email + ' · ' + member.role);
+    if (owner) for (const role of ['owner', 'editor', 'viewer'].filter(r => r !== member.role)) {
+      item.append(button('Make ' + role, attempt(async () => { await sendJSON(base + '/members/' + member.user_id, 'PUT', {role}); await refresh(); })));
+    }
+    if (owner || member.email === account) {
+      const leaving = member.email === account;
+      item.append(button(leaving ? 'Leave team' : 'Remove', attempt(async () => {
+        await sendJSON(base + '/members/' + member.user_id, 'DELETE');
+        if (leaving) { holder.replaceChildren(); await loadTeams(); } else await refresh();
+      })));
+    }
+    people.append(item);
+  }
+  const tenders = node('ul');
+  for (const entry of shared) {
+    const item = opsItem('', link(entry.tender.title, '/tenders/' + entry.tender.id));
+    item.append(document.createTextNode(' · closes ' + dateText(entry.tender.closes) + (entry.note ? ' · Note: ' + entry.note : '') + (entry.added_by ? ' · added by ' + entry.added_by : '') + ' '));
+    if (editor) item.append(button('Remove from shortlist', attempt(async () => { await sendJSON(base + '/tenders/' + encodeURIComponent(entry.tender.id), 'DELETE'); await refresh(); })));
+    tenders.append(item);
+  }
+  const parts = [node('h5', 'Members'), people, node('h5', 'Shared tenders'), shared.length ? tenders : node('p', 'Nothing shared yet. Open a tender and choose Share with a team.', 'meta')];
+  if (owner) {
+    const form = node('form', null, 'stack');
+    const email = node('input'); email.type = 'email'; email.required = true; email.maxLength = 254;
+    const role = node('select'); for (const value of ['viewer', 'editor']) role.append(new Option(value, value));
+    const emailLabel = node('label', 'Add a person by email'); emailLabel.append(email);
+    const roleLabel = node('label', 'Role'); roleLabel.append(role);
+    form.append(emailLabel, roleLabel, node('button', 'Add'));
+    form.onsubmit = async event => {
+      event.preventDefault();
+      try { const result = await sendJSON(base + '/members', 'POST', {email: email.value, role: role.value}); announce(result.message); await refresh(); }
+      catch(error) { announce(error.message); }
+    };
+    let armed = false;
+    const remove = button('Delete team', attempt(async () => {
+      if (!armed) { armed = true; remove.textContent = 'Click again to delete the team and its shortlist'; return; }
+      await sendJSON(base, 'DELETE'); holder.replaceChildren(); await loadTeams();
+    }));
+    parts.push(form, remove);
+  }
+  holder.replaceChildren(...parts);
+}
+el('team-form').onsubmit = async event => {
+  event.preventDefault();
+  try { await sendJSON('/teams', 'POST', {name: event.target.elements.name.value}); event.target.reset(); await loadTeams(); announce('Team created.'); }
+  catch(error) { announce(error.message); }
+};
+
+async function loadVault() {
+  const docs = await api('/vault');
+  el('vault-list').replaceChildren(...(docs.length ? docs.map(doc => opsItem(doc.name + ' · ' + sizeText(doc.size) + ' · ' + doc.pages + (doc.pages === 1 ? ' page' : ' pages') + (doc.tender_id ? ' · tender ' + doc.tender_id : ''),
+    link('Download', '/api/vault/' + doc.id + '/file'),
+    button('Delete', attempt(async () => { await sendJSON('/vault/' + doc.id, 'DELETE'); await loadVault(); })))) : [node('li', 'No files stored yet.')]));
+}
+el('vault-form').onsubmit = async event => {
+  event.preventDefault();
+  const form = event.target.elements, file = form.file.files[0];
+  if (!file) return;
+  const params = new URLSearchParams({name: file.name});
+  if (form.tender_id.value.trim()) params.set('tender_id', form.tender_id.value.trim());
+  try {
+    const response = await fetch('/api/vault?' + params, {method: 'PUT', headers: {'Content-Type': 'application/octet-stream'}, body: file});
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(typeof body.detail === 'string' ? body.detail : 'The file could not be stored.');
+    event.target.reset(); announce('File stored.'); await loadVault();
+  } catch(error) { announce(error.message); }
+};
+el('vault-search').onsubmit = async event => {
+  event.preventDefault();
+  try {
+    const hits = await api('/vault/search?q=' + encodeURIComponent(event.target.elements.q.value));
+    el('vault-hits').replaceChildren(...(hits.length ? hits.flatMap(doc => doc.hits.map(hit =>
+      opsItem(doc.name + ' · page ' + hit.page + ': ' + hit.snippet, link('Download', '/api/vault/' + doc.id + '/file')))) : [node('li', 'Nothing in your files matches that.')]));
+  } catch(error) { announce(error.message); }
+};
+
+function teamSharePanel(tender) {
+  const panel = node('div', null, 'stack');
+  api('/teams').then(teams => {
+    const writable = teams.filter(team => team.role !== 'viewer');
+    if (!writable.length) return;
+    const choose = node('select'); for (const team of writable) choose.append(new Option(team.name, team.id));
+    const note = node('input'); note.maxLength = 500; note.placeholder = 'Optional note for your team';
+    const chooseLabel = node('label', 'Share with a team'); chooseLabel.append(choose);
+    const noteLabel = node('label', 'Note'); noteLabel.append(note);
+    panel.append(chooseLabel, noteLabel, button('Add to team shortlist', attempt(async () => {
+      await sendJSON('/teams/' + choose.value + '/tenders', 'PUT', {tender_id: tender.id, note: note.value});
+      announce('Added to the team shortlist.');
+    })));
+  }).catch(() => {});
+  return panel;
+}
+
+async function loadAdminOps() {
+  const [users, jobs, hidden, merges, duplicates, copies] = await Promise.all([api('/admin/users'), api('/admin/source-jobs'),
+    api('/admin/hidden-tenders'), api('/admin/contractor-merges'), api('/admin/contractor-duplicates'), api('/admin/tender-duplicates')]);
+  const again = async () => { await loadAdminOps(); };
+  el('tender-duplicates').replaceChildren(...(copies.length ? copies.map(group => {
+    const item = node('li', group.reason + ':');
+    const inner = node('ul');
+    for (const entry of group.tenders) inner.append(opsItem(entry.title + ' (' + entry.id + ') · ' + entry.district + ' · closes ' + entry.closes,
+      link('Open', '/tenders/' + entry.id),
+      button('Hide this copy', attempt(async () => { await sendJSON('/admin/tenders/' + encodeURIComponent(entry.id) + '/hidden', 'PUT', {reason: 'Duplicate listing'}); await again(); }))));
+    item.append(inner);
+    return item;
+  }) : [node('li', 'No duplicate notices found.')]));
+  el('admin-users').replaceChildren(...users.map(person => opsItem(person.email + ' · ' + (person.operator ? 'operator' : 'member') + (person.verified ? ' · verified' : ' · not verified') +
+    ' · ' + person.saved + ' saved, ' + person.bids + ' bids, ' + person.active_sessions + ' active sessions',
+    button(person.operator ? 'Remove operator access' : 'Make operator', attempt(async () => { await sendJSON('/admin/users/' + person.id + '/operator', 'PUT', {operator: !person.operator}); await again(); })),
+    button('Sign out everywhere', attempt(async () => { const result = await sendJSON('/admin/users/' + person.id + '/sign-out', 'POST'); announce(result.signed_out + ' sessions ended.'); await again(); })))));
+  const problems = jobs.districts.filter(job => job.state !== 'ok').length;
+  el('source-jobs-note').textContent = jobs.districts.length + ' district sources, ' + problems + ' need attention' + (jobs.running ? ' · a sync is running now' : '') + '.';
+  el('source-jobs').replaceChildren(...jobs.districts.map(job => opsItem(job.district + ' · ' + job.state +
+    (job.last_success ? ' · last success ' + new Date(job.last_success).toLocaleString('en-IN') + ' (' + job.last_records + ' notices)' : '') +
+    (job.failing_in_a_row ? ' · ' + job.failing_in_a_row + ' failures in a row' : '') + (job.last_error ? ' · ' + job.last_error : ''),
+    button('Run now', attempt(async () => { await sendJSON('/admin/source-jobs/' + encodeURIComponent(job.district) + '/run', 'POST'); announce('Sync started for ' + job.district + '. Refresh in a minute.'); })))));
+  el('hidden-tenders').replaceChildren(...(hidden.length ? hidden.map(item => opsItem(item.title + ' (' + item.id + ') · ' + item.reason,
+    button('Show again', attempt(async () => { await sendJSON('/admin/tenders/' + encodeURIComponent(item.id) + '/hidden', 'DELETE'); await again(); })))) : [node('li', 'No tenders are hidden.')]));
+  const names = Object.fromEntries(merges.map(m => [m.alias, m.target]));
+  el('merge-candidates').replaceChildren(...(duplicates.length ? duplicates.filter(pair => !names[pair.a] && !names[pair.b]).map(pair => opsItem(pair.a + ' and ' + pair.b + ' · similarity ' + pair.similarity,
+    button('Merge ' + pair.b + ' into ' + pair.a, attempt(async () => { await sendJSON('/admin/contractor-merges', 'POST', {alias: pair.b, target: pair.a}); await again(); })),
+    button('Merge ' + pair.a + ' into ' + pair.b, attempt(async () => { await sendJSON('/admin/contractor-merges', 'POST', {alias: pair.a, target: pair.b}); await again(); })))) : [node('li', 'No similar names to review.')]));
+  el('merge-list').replaceChildren(...(merges.length ? merges.map(m => opsItem(m.alias + ' → ' + m.target,
+    button('Undo', attempt(async () => { await sendJSON('/admin/contractor-merges/' + encodeURIComponent(m.alias), 'DELETE'); await again(); })))) : [node('li', 'No merges yet.')]));
+}
+el('hide-form').onsubmit = async event => {
+  event.preventDefault();
+  const form = event.target.elements;
+  try { await sendJSON('/admin/tenders/' + encodeURIComponent(form.id.value.trim()) + '/hidden', 'PUT', {reason: form.reason.value}); event.target.reset(); announce('Tender hidden.'); await loadAdminOps(); }
   catch(error) { announce(error.message); }
 };
 start();
