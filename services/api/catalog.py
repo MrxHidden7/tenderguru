@@ -14,6 +14,32 @@ DEPARTMENTS = json.loads((ROOT / 'data/departments.json').read_text(encoding='ut
 def today():
     return datetime.now(ZoneInfo('Asia/Kolkata')).date()
 
+
+_decorated = {'key': None, 'rows': None}
+SETTLE_SECONDS = 0.05
+
+
+def decorated_rows():
+    """Every tender, decorated, shared between requests. Decorating thousands of rows on every search was the main cost
+    under load, so the result is kept until the database file changes (any commit rewrites it, whoever made it) or the
+    date changes (status depends on today). Callers must treat the rows as read-only.
+
+    A file's modified time has a coarse tick, so a result built within SETTLE_SECONDS of the last change is used once
+    and not kept: a second change inside the same tick could otherwise go unnoticed."""
+    path = os.environ.get('TENDERGURU_DB', str(ROOT / 'tenderguru.sqlite3'))
+    try:
+        info = os.stat(path)
+        key = (path, info.st_mtime_ns, info.st_size, info.st_ino, today())
+    except OSError:
+        key = None
+    if key is not None and _decorated['key'] == key:
+        return _decorated['rows']
+    with connect() as db:
+        rows = [decorate(json.loads(data)) for (data,) in db.execute('SELECT data FROM tenders')]
+    settled = key is not None and (datetime.now().timestamp() - key[1] / 1e9) > SETTLE_SECONDS
+    _decorated['key'], _decorated['rows'] = (key, rows) if settled else (None, None)
+    return rows
+
 from .budget import budget  # noqa: E402,F401  (kept importable from catalog)
 from .registry import category_by_slug
 

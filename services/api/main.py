@@ -1,4 +1,5 @@
 import csv
+import functools
 import hashlib
 import hmac
 import io
@@ -30,7 +31,7 @@ from . import registry
 from . import accounts, ai, aiadmin, analytics, chat, classify, contractors, docread, notifications, pipeline, ratelimit, worktype
 from .sharing import FORMATS, MAX_BULK, PUBLIC_FIELDS, bulk_text, channels, share_text, short_date
 from .registry import (CATEGORIES, DEPARTMENT_NAMES, DISTRICT_REGISTRY, HIERARCHY, SOURCES, coverage_summary, resolve_category, resolve_district)
-from .catalog import ROOT, DISTRICTS, DEPARTMENTS, SOURCE, connect, decorate, initialize, today
+from .catalog import ROOT, DISTRICTS, DEPARTMENTS, SOURCE, connect, decorate, decorated_rows, initialize, today
 
 
 @asynccontextmanager
@@ -89,6 +90,9 @@ async def security_headers(request, call_next):
     response.headers['X-Content-Type-Options'] = 'nosniff'
     response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
     response.headers['Content-Security-Policy'] = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    response.headers['Permissions-Policy'] = 'geolocation=(), camera=(), microphone=(), payment=(), usb=()'
+    if request.headers.get('x-forwarded-proto', '').split(',')[-1].strip() == 'https' or os.environ.get('TENDERGURU_SECURE_COOKIE') == '1':
+        response.headers['Strict-Transport-Security'] = 'max-age=31536000'  # the site is HTTPS-only behind the load balancer
     if request.url.path.startswith('/api/'):
         response.headers['Cache-Control'] = 'no-store'
     else:
@@ -193,7 +197,19 @@ def budget_preview(official: Decimal | None = None, emd: Decimal | None = None,
         raise HTTPException(422, str(error))
 
 
+def fast_json(function):
+    """Serialise a big list straight to JSON. FastAPI's generic encoder walks every value of every row and took longer
+    than the search itself; the rows are already plain JSON data. `.raw` is the undecorated function, returning the list."""
+    @functools.wraps(function)
+    def wrapper(*args, **kwargs):
+        return Response(json.dumps(function(*args, **kwargs), ensure_ascii=False, separators=(',', ':'), default=str).encode('utf-8'),
+                        media_type='application/json')
+    wrapper.raw = function
+    return wrapper
+
+
 @app.get('/api/tenders')
+@fast_json
 def tenders(request: Request, q: str = '', district: str = '', department: str = '', category: str = '',
             status: Literal['', 'Open', 'Upcoming', 'Closed', 'Cancellation notice', 'Corrigendum', 'Award notice'] = '', saved: bool = False,
             sort: Literal['closing', 'latest'] = 'closing',
@@ -219,12 +235,12 @@ def tenders(request: Request, q: str = '', district: str = '', department: str =
     category_slugs = {(resolve_category(name) or {'slug': name.casefold()})['slug'] for name in wanted}  # unknown names match nothing
     current = today()
     account = current_user(request) if saved else None
-    with connect() as db:
-        if account:
+    if account:
+        with connect() as db:
             records = db.execute('SELECT t.data FROM tenders t JOIN saved s ON t.id=s.tender_id WHERE s.user_id=?', (account[0],))
-        else:
-            records = db.execute('SELECT data FROM tenders')
-        rows = [decorate(json.loads(row[0])) for row in records]
+            rows = [decorate(json.loads(row[0])) for row in records]
+    else:
+        rows = decorated_rows()
     terms = q.casefold().split()
     results = []
     for row in rows:
@@ -289,7 +305,7 @@ def tenders_csv(request: Request, q: str = '', district: str = '', department: s
                 emd_max: Annotated[Decimal | None, Query(ge=0, le=10**15)] = None,
                 zero_emd: bool = False):
     """The same filters as /api/tenders, downloaded as a spreadsheet-ready CSV (UTF-8 with a byte order mark for Excel)."""
-    rows = tenders(request, q=q, district=district, department=department, category=category, status=status,
+    rows = tenders.raw(request, q=q, district=district, department=department, category=category, status=status,
                    saved=saved, sort=sort, closes_from=closes_from, closes_to=closes_to, budget_min=budget_min,
                    budget_max=budget_max, budget_type=budget_type, published_within=published_within,
                    closing_within=closing_within, emd_min=emd_min, emd_max=emd_max, zero_emd=zero_emd)
@@ -590,9 +606,7 @@ def update_notification_preferences(body: NotifyBody, request: Request):
 
 @app.get('/api/analytics')
 def analytics_summary():
-    with connect() as db:
-        rows = [decorate(json.loads(data)) for (data,) in db.execute('SELECT data FROM tenders')]
-    return analytics.build(rows, today())
+    return analytics.build(decorated_rows(), today())
 
 
 @app.get('/api/deadlines')
