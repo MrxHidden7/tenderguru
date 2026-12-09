@@ -8,15 +8,14 @@ from datetime import datetime, timezone
 from urllib.error import URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from .catalog import SOURCE, connect, initialize, today
-from .import_bankura import parse, store_rows
+from .catalog import connect, initialize, today
+from .import_bankura import NoRows, parse, store_rows
+from .registry import SOURCES as REGISTRY
 
-SOURCES = {
-    'Bankura': SOURCE,
-    'Birbhum': 'https://birbhum.gov.in/notice_category/tenders/',
-    'Purulia': 'https://purulia.gov.in/notice_category/tenders/',
-    'Howrah': 'https://howrah.gov.in/notice_category/tender-and-quotation/',
-}
+# The registry is the single list of district sources: a source is synchronised when it names a district
+# and its connector is available. Adding a district means adding one registry row.
+SOURCES = {row['district']: row['tender_listing_url'] for row in REGISTRY
+           if row.get('district') and row['connector_status'] in ('connector_available', 'integrated')}
 MAX_BYTES = 2_000_000
 
 
@@ -67,12 +66,20 @@ def sync(district):
                 content = response.read(MAX_BYTES + 1)
             if len(content) > MAX_BYTES:
                 raise ValueError('Source exceeded the maximum response size')
-            count += import_district(district, content, today())
+            try:
+                count += import_district(district, content, today())
+            except NoRows:
+                # An empty page after the first is simply the end of the listing; an empty first page means the layout changed.
+                if len(seen) == 1:
+                    raise
+                break
             url = next_listing_page(base, url, content)
             if url and url not in seen:
                 time.sleep(1)
     except (URLError, TimeoutError, OSError, ValueError) as problem:
         error = str(problem)[:240]
+    except Exception as problem:  # a bug or odd page in one district must not stop the other districts
+        error = (type(problem).__name__ + ': ' + str(problem))[:240]
     with connect() as db:
         db.execute('INSERT INTO source_runs(district,checked_at,records,error) VALUES (?,?,?,?)',
                    (district, datetime.now(timezone.utc).isoformat(), count, error))

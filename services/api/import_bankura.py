@@ -13,6 +13,10 @@ from .catalog import SOURCE, connect, initialize
 DOCUMENT_ID = re.compile(r'/(\d{10,25})\.pdf$', re.IGNORECASE)
 
 
+class NoRows(ValueError):
+    """The page parsed but holds no tender table rows (for example, an empty last page)."""
+
+
 def parse(contents, checked, *, district='Bankura', source=SOURCE):
     try:
         tree = html.fromstring(contents)
@@ -55,8 +59,10 @@ def parse(contents, checked, *, district='Bankura', source=SOURCE):
             rows.append(dict(id=document_id, title=title, reference=reference, opens=opens.isoformat(),
                              closes=closes.isoformat(), department='Unclassified', district=district,
                              document=url, documents=documents, notice_type=notice_type, source=source, checked=checked.isoformat()))
-    if not rows or len({row['id'] for row in rows}) != len(rows):
-        raise ValueError('No tender rows found, or duplicate document IDs encountered.')
+    if not rows:
+        raise NoRows('No tender rows found in the page.')
+    if len({row['id'] for row in rows}) != len(rows):
+        raise ValueError('Duplicate document IDs encountered.')
     return rows
 
 

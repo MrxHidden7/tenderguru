@@ -144,3 +144,23 @@ EC2 user data runs only on an instance's first boot. Updating a running stack wi
 - Secrets Manager is not written to from the app: keys saved in-app live encrypted in the app database, not in Secrets Manager or KMS. Master key rotation is manual.
 - Per-user (rather than per-feature) token and spend limits, concurrency limits, async AI processing, and reconciliation against Anthropic's own billing data.
 - Other admin areas in checklist section 22 (tender and contractor management, source jobs, user management) are not built.
+
+
+## Stage 7 — Live district data
+
+Checked against the real district websites from a developer machine on 2026-12-10.
+
+### Done
+- Ran the existing sync for real. It collected tenders, but every district finished with an error: pages after the first that hold no table (Purulia's page 2 is empty although a "next" link exists) were treated as failures. Fixed: an empty page after the first ends the listing cleanly. An empty first page is still reported as a changed layout.
+- Districts synchronised went from 4 to 18 (Alipurduar, Bankura, Birbhum, Cooch Behar, Darjeeling, Hooghly, Howrah, Jalpaiguri, Jhargram, Malda, Murshidabad, Nadia, North 24 Parganas, Paschim Bardhaman, Paschim Medinipur, Purba Medinipur, Purulia, Uttar Dinajpur). All 18 returned real notices with the existing parser and no errors in one full run: 220 notices.
+- The source registry is now the single list of district sources (`district` field per row). The sync, the coverage page and the chatbot read the same data. Adding a district is one registry row.
+- One district failing for any reason (including an unexpected bug) no longer stops the others; the error is recorded in the source run history and the exit code is non-zero.
+- 7 new tests (157 total): pagination, empty last page, empty first page, repeat runs do not duplicate, failure isolation, registry consistency.
+
+### Not done / limits
+- Still `connector_available`, not `integrated`: each district was run once, not watched over repeated runs. Check Admin > recent source checks after deployment.
+- Not collected: Kalimpong (different page layout, no table), Purba Bardhaman (timed out), Dakshin Dinajpur, South 24 Parganas and Kolkata (the guessed web addresses do not resolve). Their real addresses must be found and checked before adding them.
+- Not collected: wbtenders.gov.in, CPPP, GeM, IREPS, CPWD, NHAI, MSTC. These need a compliant route (official data feed, API or manual capture). CAPTCHA is not bypassed.
+- Department is "Unclassified" for every district notice; the district sites do not publish it. Tender value, EMD and eligibility are only known after document analysis.
+- Awards (winners) still come only from the 5 seeded records; district listings carry tender notices, not results. Contractor intelligence and the 10-PWD-contractor questions stay limited until award data is loaded.
+- Notices are never marked closed or removed when they disappear from a district page.
