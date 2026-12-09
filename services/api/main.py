@@ -10,7 +10,9 @@ from contextlib import asynccontextmanager
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
-from fastapi.responses import FileResponse
+import re
+from html import escape as html_escape
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from decimal import Decimal
 
@@ -21,7 +23,8 @@ from .assistant import ask_claude, scoped_records
 from .awards import Award, find_awards
 from .import_bankura import parse, store_rows
 from .budget import budget as compute_budget
-from .registry import (CATEGORIES, DISTRICT_REGISTRY, HIERARCHY, SOURCES, coverage_summary)
+from .sharing import FORMATS, MAX_BULK, PUBLIC_FIELDS, bulk_text, channels, share_text, short_date
+from .registry import (CATEGORIES, DISTRICT_REGISTRY, HIERARCHY, SOURCES, coverage_summary, resolve_district)
 from .catalog import ROOT, DISTRICTS, DEPARTMENTS, SOURCE, connect, decorate, initialize, today
 
 
@@ -88,13 +91,41 @@ async def security_headers(request, call_next):
 @app.get('/admin')
 @app.get('/')
 @app.get('/tenders/{tender_id}')
-def page(tender_id: str | None = None):
-    status = 200
-    if tender_id is not None:
-        with connect() as db:
-            if db.execute('SELECT 1 FROM tenders WHERE id=?', (tender_id,)).fetchone() is None:
-                status = 404
-    return FileResponse(web / 'index.html', status_code=status)
+def page(request: Request, tender_id: str | None = None):
+    if tender_id is None:
+        return FileResponse(web / 'index.html')
+    with connect() as db:
+        found = db.execute('SELECT data FROM tenders WHERE id=?', (tender_id,)).fetchone()
+    if found is None:
+        return FileResponse(web / 'index.html', status_code=404)
+    return HTMLResponse(with_social_tags((web / 'index.html').read_text(encoding='utf-8'),
+                                         decorate(json.loads(found[0])), public_base(request)))
+
+
+def public_base(request):
+    return os.environ.get('TENDERGURU_PUBLIC_URL', str(request.base_url)).rstrip('/')
+
+
+def with_social_tags(html, tender, base):
+    """Insert tender-specific title, description, canonical and Open Graph tags."""
+    esc = lambda value: html_escape(str(value), quote=True)
+    url = base + '/tenders/' + tender['id']
+    title = f"{tender['title']} · {tender['reference']}"
+    parts = [tender['district'], tender['department'], tender['budget']['label'] +
+             (' ' + tender['budget']['display'] if tender['budget'].get('display') else ''),
+             'Closes ' + short_date(tender['closes']), 'Status ' + tender['status']]
+    description = ' · '.join(parts)
+    tags = (f'<title>{esc(title)} · TenderGuru</title>'
+            f'<meta name="description" content="{esc(description)}">'
+            f'<link rel="canonical" href="{esc(url)}">'
+            f'<meta property="og:type" content="article"><meta property="og:site_name" content="TenderGuru">'
+            f'<meta property="og:title" content="{esc(title)}">'
+            f'<meta property="og:description" content="{esc(description)}">'
+            f'<meta property="og:url" content="{esc(url)}">'
+            f'<meta name="twitter:card" content="summary">')
+    html = re.sub(r'<title>.*?</title>', '', html, count=1, flags=re.S)
+    html = re.sub(r'<meta name="description"[^>]*>', '', html, count=1)
+    return html.replace('</head>', tags + '</head>', 1)
 
 
 @app.get('/api/health')
@@ -148,10 +179,22 @@ def tenders(request: Request, q: str = '', district: str = '', department: str =
             closes_from: date | None = None, closes_to: date | None = None,
             budget_min: Annotated[Decimal | None, Query(ge=0, le=10**15)] = None,
             budget_max: Annotated[Decimal | None, Query(ge=0, le=10**15)] = None,
-            budget_type: Literal['', 'official', 'estimated', 'missing'] = ''):
+            budget_type: Literal['', 'official', 'estimated', 'missing'] = '',
+            published_within: Annotated[int | None, Query(ge=0, le=3650)] = None,
+            closing_within: Annotated[int | None, Query(ge=0, le=3650)] = None,
+            emd_min: Annotated[Decimal | None, Query(ge=0, le=10**15)] = None,
+            emd_max: Annotated[Decimal | None, Query(ge=0, le=10**15)] = None,
+            zero_emd: bool = False):
+    """Filter tenders. district and department accept comma-separated lists;
+    district aliases (e.g. Calcutta) resolve to the canonical name."""
     if ((closes_from and closes_to and closes_from > closes_to)
-            or (budget_min is not None and budget_max is not None and budget_min > budget_max)):
+            or (budget_min is not None and budget_max is not None and budget_min > budget_max)
+            or (emd_min is not None and emd_max is not None and emd_min > emd_max)):
         raise HTTPException(422, 'The minimum filter value must be at or below the maximum.')
+    districts = {resolve_district(part) or part.strip().casefold() for part in district.split(',') if part.strip()}
+    districts = {name.casefold() for name in districts}
+    departments = {part.strip().casefold() for part in department.split(',') if part.strip()}
+    current = today()
     account = current_user(request) if saved else None
     with connect() as db:
         if account:
@@ -162,12 +205,24 @@ def tenders(request: Request, q: str = '', district: str = '', department: str =
     terms = q.casefold().split()
     results = []
     for row in rows:
-        if (district and row['district'].casefold() != district.casefold() or department and row['department'].casefold() != department.casefold()
+        if (districts and row['district'].casefold() not in districts
+                or departments and row['department'].casefold() not in departments
                 or status and row['status'] != status):
             continue
         closes = date.fromisoformat(row['closes'])
         if (closes_from and closes < closes_from) or (closes_to and closes > closes_to):
             continue
+        if published_within is not None and not 0 <= (current - date.fromisoformat(row['opens'])).days <= published_within:
+            continue
+        if closing_within is not None and not 0 <= (closes - current).days <= closing_within:
+            continue
+        emd = row.get('emd')
+        if zero_emd and emd != 0:
+            continue
+        if emd_min is not None or emd_max is not None:
+            if emd is None or (emd_min is not None and Decimal(str(emd)) < emd_min) \
+                    or (emd_max is not None and Decimal(str(emd)) > emd_max):
+                continue
         budget = row['budget']
         if budget_type and budget['label'] != {'official':'Official Budget',
                                                 'estimated':'Estimated Budget',
@@ -193,6 +248,42 @@ def tender(tender_id: str):
     if not result:
         raise HTTPException(404, 'Tender not found.')
     return decorate(json.loads(result[0]))
+
+
+def load_tender(tender_id):
+    with connect() as db:
+        result = db.execute('SELECT data FROM tenders WHERE id=?', (tender_id,)).fetchone()
+    if not result:
+        raise HTTPException(404, 'Tender not found.')
+    return decorate(json.loads(result[0]))
+
+
+@app.get('/api/tenders/{tender_id}/share')
+def share(tender_id: str, request: Request, format: Literal['quick', 'detailed', 'custom'] = 'quick',
+          fields: str = ''):
+    """Public share payload: message text plus WhatsApp, Telegram and email links."""
+    tender = load_tender(tender_id)
+    if format == 'custom':
+        chosen = tuple(part for part in fields.split(',') if part)
+        if not chosen or any(part not in PUBLIC_FIELDS for part in chosen):
+            raise HTTPException(422, 'Choose one or more of: ' + ', '.join(PUBLIC_FIELDS) + '.')
+    else:
+        chosen = FORMATS[format]
+    base = public_base(request)
+    text = share_text(tender, base, chosen)
+    return {'text': text, 'url': base + '/tenders/' + tender['id'], 'channels': channels(text, base + '/tenders/' + tender['id']),
+            'fields': list(chosen)}
+
+
+class BulkShare(BaseModel):
+    ids: Annotated[list[Annotated[str, StringConstraints(min_length=1, max_length=40)]], Field(min_length=1, max_length=MAX_BULK)]
+
+
+@app.post('/api/share/bulk')
+def share_bulk(body: BulkShare, request: Request):
+    tenders = [load_tender(tender_id) for tender_id in dict.fromkeys(body.ids)]
+    text = bulk_text(tenders, public_base(request))
+    return {'text': text, 'count': len(tenders), 'channels': channels(text, None, 'TenderGuru tender shortlist')}
 
 
 @app.get('/api/session')

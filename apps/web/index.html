@@ -29,6 +29,11 @@
 <label>Budget type<select name="budget_type"><option value="">Any budget</option><option value="official">Official</option><option value="estimated">Estimated</option><option value="missing">Undisclosed</option></select></label>
 <label>Closes from<input name="closes_from" type="date"></label>
 <label>Closes through<input name="closes_to" type="date"></label>
+<label>Published<select name="published_within"><option value="">Any time</option><option value="0">Today</option><option value="1">Today or yesterday</option><option value="2">Last 3 days</option><option value="6">Last 7 days</option><option value="14">Last 15 days</option><option value="29">Last 30 days</option></select></label>
+<label>Closing<select name="closing_within"><option value="">Any time</option><option value="0">Today</option><option value="1">Today or tomorrow</option><option value="3">Within 3 days</option><option value="7">Within 7 days</option></select></label>
+<label>Minimum EMD<input name="emd_min" type="number" min="0" step=".01"></label>
+<label>Maximum EMD<input name="emd_max" type="number" min="0" step=".01"></label>
+<label><input name="zero_emd" type="checkbox" value="true"> Zero EMD only</label>
 </div></details>
 </form>
 <div class="results-head"><h2 id="heading">Tender notices</h2><span id="count" role="status"></span></div>

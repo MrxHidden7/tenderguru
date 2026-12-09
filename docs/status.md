@@ -34,3 +34,14 @@ Implemented and tested (28 unit tests pass on Windows, Python 3.12.10; fixture-b
 - tzdata added to requirements.txt (Windows has no timezone database); test temp folders tolerate Windows SQLite file locks.
 
 Not done yet: department reconciliation with wb.gov.in, department aliases, organisation hierarchy storage, and every connector other than the four district listings. wbtenders.gov.in, GeM, CPPP, IREPS, CPWD, NHAI, MSTC and data.gov.in are registered as not_integrated; none is collected.
+
+## Stage 2: filters, sharing, public pages (branch claude/changes)
+
+Implemented and tested (53 unit tests pass; fixture-based; web UI checked once by hand in a browser on a local server):
+- services/api/sharing.py: share message in the specified format built only from stored public fields. Estimated budgets are labelled, unavailable fields are omitted, unsafe links are dropped, and channel links (WhatsApp, Telegram, email) are percent-encoded. WhatsApp is omitted when the message is too long.
+- GET /api/tenders/{id}/share (quick, detailed, custom with a field allowlist) and POST /api/share/bulk (up to 20 tenders).
+- Public tender pages /tenders/{id} carry per-tender title, description, canonical URL and Open Graph tags (all HTML-escaped). Expired and cancelled tenders stay reachable and show their status. Set TENDERGURU_PUBLIC_URL for correct public links.
+- /api/tenders filters: comma-separated districts and departments, district aliases, published_within, closing_within, emd_min, emd_max, zero_emd. Web filter form updated.
+- Web cards: WhatsApp, Share (native share sheet, copy fallback), Copy link, Copy summary.
+
+Not done: share PDF, share image card, QR codes, og:image previews, App Links and Universal Links, a share panel and bulk-share UI, category and eligibility filters, and mobile share changes. EMD, fee and duration are shown only when a record carries them; the current Bankura listing records have none, so the EMD filters match nothing until an adapter supplies those fields. Node.js is not installed here, so apps/web/app.js was not syntax-checked with node --check.

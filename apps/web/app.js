@@ -55,10 +55,20 @@ function money(tender) {
   const budget = tender.budget;
   return budget.amount ? budget.label + ' · ' + formatter.format(budget.amount) : budget.label;
 }
+// Mirrors services/api/sharing.py (quick format). Unavailable fields are omitted.
+function shareMessage(tender, url) {
+  const budget = tender.budget;
+  const amount = budget.amount ? formatter.format(budget.amount).replace(/\.00$/, '') +
+    (budget.label === 'Estimated Budget' ? ' (Estimated from EMD; actual value may differ)' : ' (Official)') : '';
+  const rows = [['Tender', tender.title], ['Department', tender.department], ['District', tender.district],
+    ['Reference', tender.reference], ['Budget', amount], ['Closing Date', dateText(tender.closes)]];
+  return ['TENDERGURU | TENDER OPPORTUNITY', ...rows.filter(([, value]) => value).map(([name, value]) => name + ': ' + value),
+    'View Complete Tender:', url, 'Shared via TenderGuru'].join('\n');
+}
 function controls(tender) {
   const path = '/tenders/' + tender.id;
   const url = window.location.origin + path;
-  const summary = [tender.title, tender.reference, tender.district, money(tender), 'Closes ' + dateText(tender.closes), url].join('\n');
+  const summary = shareMessage(tender, url);
   const actions = node('div', null, 'actions');
   const save = button(savedIds.has(tender.id) ? 'Unsave' : 'Save', async () => {
     if (!account) { el('auth').showModal(); return; }
@@ -73,11 +83,16 @@ function controls(tender) {
     } catch(error) { announce(error.message); }
     finally { save.disabled = false; }
   });
-  const share = button('Copy link', async () => {
-    try {
-      await navigator.clipboard.writeText(url);
-      announce('Tender link copied.');
-    } catch { announce('Open the tender and copy the URL from your address bar.'); }
+  const copy = async (text, done) => {
+    try { await navigator.clipboard.writeText(text); announce(done); }
+    catch { announce('Copy was blocked. Open the tender and copy the URL from your address bar.'); }
+  };
+  const copyLink = button('Copy link', () => copy(url, 'Tender link copied.'));
+  const copySummary = button('Copy summary', () => copy(summary, 'Tender summary copied.'));
+  const share = button('Share', async () => {
+    if (!navigator.share) { await copy(summary, 'Sharing is not available here, so the summary was copied.'); return; }
+    try { await navigator.share({title: tender.title, text: summary, url}); }
+    catch (error) { if (error.name !== 'AbortError') announce('Sharing failed. Use Copy link instead.'); }
   });
   const whatsapp = link('WhatsApp', 'https://wa.me/?text=' + encodeURIComponent(summary), 'button');
   const documentLink = link('Official PDF', tender.document, 'button');
@@ -85,7 +100,8 @@ function controls(tender) {
     external.target = '_blank';
     external.rel = 'noopener noreferrer';
   }
-  actions.append(documentLink, whatsapp, share, save);
+  whatsapp.setAttribute('aria-label', 'Share on WhatsApp: ' + tender.title);
+  actions.append(whatsapp, share, copyLink, copySummary, documentLink, save);
   return actions;
 }
 function record(tender, detail = false) {
