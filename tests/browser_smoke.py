@@ -61,9 +61,14 @@ with sync_playwright() as playwright:
     page.get_by_role('button', name='Find winners').click()
     expect(page.locator('#award-results .card')).to_have_count(3)
     page.get_by_role('link', name='Ask TenderGuru', exact=True).click()
+    expect(page.get_by_role('button', name='Which tenders close in the next 7 days?')).to_be_visible()
     page.get_by_role('textbox', name='Question').fill('Find 10 PWD contractors in Bankura')
-    page.get_by_role('button', name='Ask assistant').click()
-    expect(page.locator('#assistant-answer')).to_contain_text('No verified awards')
+    page.get_by_role('button', name='Ask', exact=True).click()
+    # No API key is configured in CI: the assistant must say so instead of inventing an answer,
+    # and the question must stay in the box so nothing is lost.
+    expect(page.locator('#toast')).to_contain_text('Claude is not configured')
+    expect(page.get_by_role('textbox', name='Question')).to_have_value('Find 10 PWD contractors in Bankura')
+    expect(page.locator('#chat-log .card')).to_have_count(0)
     missing = page.goto(base + '/tenders/unknown')
     assert missing.status == 404
     expect(page.locator('#detail')).to_contain_text('Tender not found.')
