@@ -23,7 +23,7 @@ class AdminBase(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
-        env = {'TENDERGURU_DB': folder.name + '/test.db', 'ANTHROPIC_API_KEY': '', 'TENDERGURU_MASTER_KEY': ''}
+        env = {'TENDERGURU_RATE_LIMIT': 'off', 'TENDERGURU_DB': folder.name + '/test.db', 'ANTHROPIC_API_KEY': '', 'TENDERGURU_MASTER_KEY': ''}
         if self.master:
             env['TENDERGURU_MASTER_KEY'] = Fernet.generate_key().decode()
         self.enterContext(mock.patch.dict(os.environ, env))

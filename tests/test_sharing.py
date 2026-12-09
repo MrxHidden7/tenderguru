@@ -101,7 +101,7 @@ class SharingApiTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
-        self.enterContext(mock.patch.dict(os.environ, {'TENDERGURU_DB': folder.name + '/test.db',
+        self.enterContext(mock.patch.dict(os.environ, {'TENDERGURU_RATE_LIMIT': 'off', 'TENDERGURU_DB': folder.name + '/test.db',
                                                        'TENDERGURU_PUBLIC_URL': BASE}))
         self.enterContext(mock.patch('services.api.catalog.today', return_value=date(2026, 12, 10)))
         self.client = self.enterContext(TestClient(app))
@@ -178,7 +178,7 @@ class FilterTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
-        self.enterContext(mock.patch.dict(os.environ, {'TENDERGURU_DB': folder.name + '/test.db'}))
+        self.enterContext(mock.patch.dict(os.environ, {'TENDERGURU_RATE_LIMIT': 'off', 'TENDERGURU_DB': folder.name + '/test.db'}))
         self.enterContext(mock.patch('services.api.catalog.today', return_value=date(2026, 12, 10)))
         self.enterContext(mock.patch('services.api.main.today', return_value=date(2026, 12, 10)))
         self.client = self.enterContext(TestClient(app))

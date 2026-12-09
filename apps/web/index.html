@@ -39,6 +39,7 @@
 </form>
 <div class="results-head"><h2 id="heading">Tender notices</h2><span id="count" role="status"></span></div>
 <p class="source">Official source links and capture dates appear on each notice.</p>
+<p id="notify-box" class="wrap" hidden><label><input type="checkbox" id="notify"> Remind me 3 days before saved or tracked tenders close</label> <span id="notify-note"></span> <button type="button" id="notify-verify" hidden>Send confirmation email</button></p>
 <div id="results" class="results"></div>
 </section>
 <section id="detail" hidden></section>
@@ -151,7 +152,10 @@
 <dialog id="auth"><form id="auth-form"><div class="dialog-head"><h2 id="auth-title">Sign in</h2><button type="button" id="dismiss" aria-label="Close">×</button></div>
 <label>Email<input name="email" type="email" autocomplete="email" required></label>
 <label>Password<input name="password" id="password" type="password" autocomplete="current-password" required minlength="12" maxlength="128"></label>
-<p id="auth-error" role="alert"></p><button id="auth-submit" class="primary">Sign in</button><button id="auth-toggle" type="button">Create an account</button></form></dialog>
+<p id="auth-error" role="alert"></p><button id="auth-submit" class="primary">Sign in</button><button id="auth-toggle" type="button">Create an account</button><button id="auth-forgot" type="button">Forgot password?</button></form></dialog>
+<dialog id="reset"><form id="reset-form"><div class="dialog-head"><h2>Choose a new password</h2><button type="button" id="reset-dismiss" aria-label="Close">×</button></div>
+<label>New passphrase, at least 12 characters<input name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="128"></label>
+<p id="reset-error" role="alert"></p><button id="reset-submit" class="primary">Change password</button></form></dialog>
 <p id="toast" role="status"></p>
 </body></html>
 
