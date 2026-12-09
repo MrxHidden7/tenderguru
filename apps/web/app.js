@@ -9,12 +9,12 @@ let toastTimer;
 const formatter = new Intl.NumberFormat('en-IN', {style:'currency', currency:'INR', maximumFractionDigits:2});
 const dateFormat = new Intl.DateTimeFormat('en-IN', {day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
 const dateText = date => dateFormat.format(new Date(date + 'T00:00:00Z'));
-const activePage = {'/workspace':'workspace','/awards':'awards','/assistant':'assistant','/admin':'admin','/contractors':'contractors'}[window.location.pathname];
+const activePage = {'/workspace':'workspace','/awards':'awards','/assistant':'assistant','/admin':'admin','/contractors':'contractors','/analytics':'analytics'}[window.location.pathname];
 const contractorId = window.location.pathname.match(/^\/contractors\/([^/]+)$/)?.[1];
 if (contractorId) document.body.classList.add('inner-page');
 if (activePage) {
   document.body.classList.add('inner-page');
-  document.title = {workspace:'My workspace', awards:'Previous winners', assistant:'Ask TenderGuru', admin:'Source management', contractors:'Contractors'}[activePage] + ' · TenderGuru';
+  document.title = {workspace:'My workspace', awards:'Previous winners', assistant:'Ask TenderGuru', admin:'Source management', contractors:'Contractors', analytics:'Analytics'}[activePage] + ' · TenderGuru';
 }
 const detailId = window.location.pathname.match(/^\/tenders\/([^/]+)$/)?.[1];
 if (detailId) document.body.classList.add('inner-page');
@@ -221,6 +221,7 @@ async function load() {
     if (activePage === 'workspace') await loadWorkspace();
     if (activePage === 'admin') await loadAdmin();
     if (activePage === 'contractors') await loadContractors();
+    if (activePage === 'analytics') await loadAnalytics();
     return;
   }
   if (contractorId) {
@@ -563,6 +564,107 @@ el('stage-form').onsubmit = async event => {
   } catch (error) { announce(error.message); }
 };
 
+const SVG = 'http://www.w3.org/2000/svg';
+function svgNode(tag, attrs, text) {
+  const element = document.createElementNS(SVG, tag);
+  for (const [name, value] of Object.entries(attrs || {})) element.setAttribute(name, value);
+  if (text !== undefined) element.textContent = text;
+  return element;
+}
+const shortLabel = (text, limit) => text.length > limit ? text.slice(0, limit - 1) + '…' : text;
+const dayLabel = iso => new Intl.DateTimeFormat('en-IN', {day:'numeric', month:'short', timeZone:'UTC'}).format(new Date(iso + 'T00:00:00Z'));
+const wholeRupees = new Intl.NumberFormat('en-IN', {style:'currency', currency:'INR', maximumFractionDigits:0});
+
+function barChart(items, label) {
+  const row = 30, left = 190, width = 520, right = 40;
+  const chart = svgNode('svg', {viewBox: `0 0 ${width} ${Math.max(row, items.length * row)}`, class: 'chart', role: 'img', 'aria-label': label});
+  const top = Math.max(1, ...items.map(item => item.count));
+  items.forEach((item, index) => {
+    const y = index * row, size = Math.max(2, (width - left - right) * item.count / top);
+    const text = svgNode('text', {x: left - 8, y: y + 19, class: 'axis end'}, shortLabel(item.name, 27));
+    text.append(svgNode('title', {}, item.name));
+    chart.append(text, svgNode('rect', {x: left, y: y + 5, width: size, height: 18, rx: 4, class: 'bar'}),
+      svgNode('text', {x: left + size + 6, y: y + 19, class: 'value'}, String(item.count)));
+  });
+  return chart;
+}
+function columnChart(items, key, label) {
+  const height = 190, base = 150, slot = 520 / items.length;
+  const chart = svgNode('svg', {viewBox: `0 0 520 ${height}`, class: 'chart', role: 'img', 'aria-label': label});
+  const top = Math.max(1, ...items.map(item => item.count));
+  items.forEach((item, index) => {
+    const size = item.count ? Math.max(3, 118 * item.count / top) : 0, x = index * slot + slot * 0.18, w = slot * 0.64;
+    const column = svgNode('rect', {x, y: base - size, width: w, height: size, rx: 3, class: 'bar'});
+    column.append(svgNode('title', {}, `${dayLabel(item[key])}: ${item.count}`));
+    chart.append(column);
+    if (item.count) chart.append(svgNode('text', {x: x + w / 2, y: base - size - 5, class: 'value mid'}, String(item.count)));
+    if (items.length <= 8 || index % 2 === 0) chart.append(svgNode('text', {x: x + w / 2, y: base + 18, class: 'axis mid'}, dayLabel(item[key])));
+  });
+  chart.append(svgNode('line', {x1: 0, x2: 520, y1: base, y2: base, class: 'baseline'}));
+  return chart;
+}
+function districtMap(districts) {
+  const width = 520, height = 560, box = {west: 85.7, east: 90.1, north: 27.4, south: 21.8};
+  const place = d => [(d.lon - box.west) / (box.east - box.west) * (width - 60) + 30, (box.north - d.lat) / (box.north - box.south) * (height - 60) + 30];
+  const map = svgNode('svg', {viewBox: `0 0 ${width} ${height}`, class: 'chart map', role: 'img', 'aria-label': 'Open tenders by district headquarters. The table below gives the same numbers.'});
+  for (let lon = 86; lon <= 90; lon++) map.append(svgNode('line', {x1: place({lon, lat: box.north})[0], x2: place({lon, lat: box.south})[0], y1: 20, y2: height - 20, class: 'grid'}));
+  for (let lat = 22; lat <= 27; lat++) map.append(svgNode('line', {x1: 20, x2: width - 20, y1: place({lon: box.west, lat})[1], y2: place({lon: box.west, lat})[1], class: 'grid'}));
+  const top = Math.max(1, ...districts.map(d => d.open));
+  for (const d of [...districts].filter(d => d.lat !== null).sort((a, b) => b.open - a.open)) {
+    const [x, y] = place(d), radius = d.open ? 7 + 24 * Math.sqrt(d.open / top) : 4;
+    const dot = svgNode('circle', {cx: x, cy: y, r: radius, class: d.open ? 'bubble' : 'bubble none'});
+    dot.append(svgNode('title', {}, `${d.name}: ${d.open} open, ${d.total} listed`));
+    map.append(dot);
+  }
+  // name only the busiest few so labels never pile up around Kolkata; every district is in the table and the tooltips
+  for (const d of districts.filter(d => d.lat !== null && d.open).slice(0, 8)) {
+    const [x, y] = place(d), radius = 7 + 24 * Math.sqrt(d.open / top);
+    map.append(svgNode('text', {x: x + radius + 5, y: y + 4, class: 'axis small'}, `${d.name} ${d.open}`));
+  }
+  return map;
+}
+function statTile(number, text) {
+  const tile = node('div', null, 'tile');
+  tile.append(node('strong', number), node('span', text));
+  return tile;
+}
+function chartCard(title, content, note) {
+  const card = node('section', null, 'chart-card');
+  card.append(node('h3', title), content);
+  if (note) card.append(node('p', note, 'source'));
+  return card;
+}
+async function loadAnalytics() {
+  const target = el('analytics-body');
+  target.replaceChildren(node('p', 'Loading…', 'source'));
+  let data;
+  try { data = await api('/analytics'); }
+  catch(error) { target.replaceChildren(node('p', error.message, 'source')); return; }
+  const totals = data.totals, tiles = node('div', null, 'tiles');
+  tiles.append(statTile(String(totals.open), 'open tenders'), statTile(String(totals.closing_in_7_days), 'close within 7 days'),
+    statTile(String(totals.districts_with_open_tenders), 'districts with open tenders'),
+    statTile(wholeRupees.format(Number(data.budget.official_value_total)), `official budgets on ${data.budget.official_value_count} open tenders`));
+  const table = node('table', null, 'data-table');
+  const head = node('tr');
+  for (const text of ['District', 'Open', 'Listed']) head.append(node('th', text));
+  table.append(head);
+  for (const d of data.districts) {
+    const line = node('tr'), cell = node('td');
+    cell.append(link(d.name, '/?district=' + encodeURIComponent(d.name)));
+    line.append(cell, node('td', String(d.open)), node('td', String(d.total)));
+    table.append(line);
+  }
+  const grid = node('div', null, 'chart-grid');
+  grid.append(
+    chartCard('Open tenders by district', districtMap(data.districts), data.notes[2]),
+    chartCard('District figures', table),
+    chartCard('Closing in the next 14 days', columnChart(data.closing_by_day, 'date', 'Open tenders closing each day for the next 14 days')),
+    chartCard('Notices published per week', columnChart(data.published_by_week, 'week_start', 'Notices published in each of the last 8 weeks, by week starting Monday'), 'Weeks start on Monday.'),
+    chartCard('Open tenders by department', barChart(data.departments, 'Open tenders by department')),
+    chartCard('Open tenders by work type', barChart(data.work_types, 'Open tenders by work type'),
+      `${data.work_type_unclassified} open tenders have no work type yet: most notices do not describe the work in their text.`));
+  target.replaceChildren(tiles, grid, node('p', data.notes.slice(0, 2).join(' ') + ' As of ' + dayLabel(data.as_of) + '.', 'source'));
+}
 async function start() {
   const [metadata, session] = await Promise.allSettled([api('/metadata'), refreshAccount()]);
   if (metadata.status === 'fulfilled') {
@@ -570,6 +672,8 @@ async function start() {
       for (const item of metadata.value[key]) el(id).add(new Option(item, item));
     }
   }
+  const wantedDistrict = new URLSearchParams(location.search).get('district');
+  if (wantedDistrict && !activePage) el('district').value = wantedDistrict;
   if (session.status === 'rejected') announce('Account status could not be loaded.');
   await load();
 }
