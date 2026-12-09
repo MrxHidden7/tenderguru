@@ -175,3 +175,21 @@ class ApiTests(unittest.TestCase):
         body = json.loads(provider.call_args.args[0].data)
         self.assertEqual(body['messages'][0]['content'][0]['source']['url'], row['document'])
         self.assertTrue(body['messages'][0]['content'][0]['citations']['enabled'])
+
+    def test_listing_pagination_stays_within_source(self):
+        from services.api.district_sources import SOURCES, next_listing_page
+        base = SOURCES['Birbhum']
+        self.assertEqual(next_listing_page(base, base, b'<a rel="next" href="page/2/">More</a>'), base + 'page/2/')
+        self.assertIsNone(next_listing_page(base, base, b'<a rel="next" href="//example.org/">Next</a>'))
+        self.assertIsNone(next_listing_page(base, base, b'<a href="/unrelated/">Next</a>'))
+
+    def test_company_and_pipeline_are_private(self):
+        self.assertEqual(self.client.get('/api/workspace').status_code,401)
+        self.client.post('/api/session/signup',json={'email':'a@example.test','password':'long testing password'})
+        self.assertEqual(self.client.put('/api/workspace/profile',json={'name':'Example company'}).status_code,200)
+        tid=self.client.get('/api/tenders').json()[0]['id']
+        self.assertEqual(self.client.put('/api/workspace/bids/'+tid,json={'stage':'Preparing'}).status_code,200)
+        self.assertEqual(self.client.get('/api/workspace').json()['bids'][0]['stage'],'Preparing')
+        self.client.delete('/api/session')
+        self.client.post('/api/session/signup',json={'email':'b@example.test','password':'long testing password'})
+        self.assertEqual(self.client.get('/api/workspace').json(),{'profile':{},'bids':[]})
