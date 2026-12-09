@@ -20,6 +20,12 @@ with sync_playwright() as playwright:
     page.get_by_role('searchbox').fill('Goalbari')
     page.get_by_role('button', name='Search', exact=True).click()
     expect(page.locator('.card')).to_have_count(2)
+    export = page.get_by_role('link', name='Download CSV')
+    expect(export).to_be_visible()
+    assert 'q=Goalbari' in export.get_attribute('href') and export.get_attribute('href').startswith('/api/tenders.csv?')
+    with page.expect_download() as table:
+        export.click()
+    assert table.value.suggested_filename.endswith('.csv')
     first = page.locator('.card').first
     assert first.get_by_role('link', name='Official PDF').get_attribute('href').endswith('.pdf')
     assert 'Goalbari' in first.get_by_role('link', name='WhatsApp').get_attribute('href')

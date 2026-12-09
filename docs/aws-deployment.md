@@ -58,3 +58,24 @@ curl -fsSL https://raw.githubusercontent.com/MrxHidden7/tenderguru/main/infrastr
 `ENABLE_SYNC=1` also installs and starts the 6-hourly district sync timer. The data volume is untouched. The CloudFormation stack is not changed by this script, so after an in-place update set the stack's `EnableDistrictSync` and artifact parameters to match what is running, or a replacement instance will start from the old release.
 
 The master key lives only in `/opt/tenderguru/service.env` on the host. Keep a copy with your backups: without it, Claude keys stored through the Admin page cannot be decrypted after the instance is replaced.
+
+
+## Off-server backups, monitoring and alerts
+
+The nightly backup (`tenderguru-backup.timer`) keeps 14 copies on the instance's own disk. If the instance or its disk is lost, those go with it, so the newest copy can also be sent to S3. This is switched off until you set it up; nothing below was created for you.
+
+1. Create a private S3 bucket in the same region (Block all public access on; versioning on; a lifecycle rule that expires old objects after, say, 90 days).
+2. Give the instance role (the one Systems Manager already uses) this policy, replacing `BUCKET`:
+   `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:PutObject","s3:GetObject"],"Resource":"arn:aws:s3:::BUCKET/tenderguru/*"}]}`
+3. On the instance, add `TENDERGURU_BACKUP_BUCKET=BUCKET` to `/opt/tenderguru/service.env` (optional `TENDERGURU_BACKUP_PREFIX`, default `tenderguru`) and restart the container (or run `update-host.sh`).
+4. Check: `sudo systemctl start tenderguru-backup.service` then `journalctl -u tenderguru-backup.service -n 20` should end with `OFFSITE_OK s3://...`.
+
+Each upload is checked against the local file size, and the script never uploads `TENDERGURU_MASTER_KEY`. Keep that key somewhere other than the backup bucket (a password manager): without it saved AI keys in a restored backup cannot be read, and with it next to the backups they would not be protected.
+
+**Monitoring.** `tenderguru-monitor.timer` runs every 5 minutes. Inside the container, `python -m services.api.monitor check` looks for: an unreadable or empty database, a district sync that has stopped (18 hours) or is failing everywhere, no local backup in 36 hours, an off-server copy that has stopped (only when a bucket is set), and a disk over 90% full. `/opt/tenderguru/monitor.sh` also alerts if the container itself is not answering.
+
+Alerts need somewhere to go. Set either or both in `/opt/tenderguru/service.env` (then restart the container):
+- `TENDERGURU_ALERT_WEBHOOK=https://...` - a Slack, Discord or similar incoming-webhook URL (https only; sent as JSON with `text` and `content`);
+- `TENDERGURU_ALERT_EMAIL=you@example.com` - needs the SMTP settings from the account-email section.
+
+An alert is sent when the list of problems changes, when everything recovers, and once a day while a problem lasts. With neither set, problems appear only in `journalctl -u tenderguru-monitor.service`, and the unit shows as failed in `systemctl list-units --failed`. Not covered: the whole instance being off or the load balancer failing (the monitor runs on the instance, so it cannot tell you); for that use an external check such as a Route 53 health check or a free uptime service against `/api/health`.

@@ -63,10 +63,17 @@ systemctl daemon-reload
 systemctl enable --now tenderguru-notify.timer
 
 echo "== nightly backup timer"
+install -m 0755 infrastructure/offsite-backup.sh /opt/tenderguru/   # the backup service calls it, so it must exist first
 install -m 0644 infrastructure/tenderguru-backup.* /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now tenderguru-backup.timer
 systemctl start --no-block tenderguru-backup.service
+
+echo "== off-server backup script and health monitor"
+install -m 0755 infrastructure/offsite-backup.sh infrastructure/monitor.sh /opt/tenderguru/
+install -m 0644 infrastructure/tenderguru-monitor.* /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now tenderguru-monitor.timer
 
 if [ "${ENABLE_SYNC:-0}" = "1" ]; then
   echo "== district sync timer"

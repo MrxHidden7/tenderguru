@@ -8,4 +8,7 @@ Type=oneshot
 # Backups are written to /data/backups inside the container (the data volume); the newest is also copied to the host.
 ExecStart=/usr/bin/docker exec tenderguru python -m services.api.backup create
 ExecStartPost=/bin/sh -c 'mkdir -p /opt/tenderguru/backups && f=$(docker exec tenderguru sh -c "ls -1 /data/backups/tenderguru-*.sqlite3.gz | tail -n 1") && docker cp "tenderguru:$f" /opt/tenderguru/backups/ && ls -1t /opt/tenderguru/backups/tenderguru-*.sqlite3.gz | tail -n +15 | xargs -r rm --'
+# Then copy the newest backup off the server (does nothing until TENDERGURU_BACKUP_BUCKET is set; the leading "-" keeps
+# a failed upload from marking the local backup as failed - the monitor reports a stale off-server copy instead).
+ExecStartPost=-/opt/tenderguru/offsite-backup.sh
 TimeoutStartSec=10min

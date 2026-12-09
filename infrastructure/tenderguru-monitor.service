@@ -1,0 +1,9 @@
+[Unit]
+Description=Check TenderGuru health and alert if something is wrong
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/tenderguru/monitor.sh
+TimeoutStartSec=2min
