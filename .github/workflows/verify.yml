@@ -27,6 +27,7 @@ jobs:
           trap 'kill "$app_pid" 2>/dev/null || true' EXIT
           curl --retry 10 --retry-connrefused -fsS http://127.0.0.1:8765/api/health
           python tests/browser_smoke.py
+          python tests/a11y_audit.py
       - run: docker build -t tenderguru:ci .
       - name: Lint AWS template for Mumbai
         run: pipx run --spec cfn-lint==1.62.0 cfn-lint -r ap-south-1 -t infrastructure/aws.yml
