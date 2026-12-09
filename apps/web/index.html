@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Search West Bengal tender notices and find their official documents.">
+<title>TenderGuru · West Bengal procurement</title>
+<link rel="stylesheet" href="/assets/style.css"><script src="/assets/app.js" defer></script>
+</head>
+<body>
+<header><nav class="wrap"><a class="brand" href="/"><span class="mark" aria-hidden="true">T</span>TenderGuru</a>
+<div class="nav-actions"><a class="button" href="/awards">Previous winners</a><a class="button" href="/assistant">Ask TenderGuru</a><a id="admin-link" class="button" href="/admin" hidden>Admin</a><button id="theme" aria-label="Toggle colour theme">Theme</button><button id="account" class="primary">Sign in</button></div></nav></header>
+<main>
+<section class="hero"><div class="wrap"><p class="eyebrow">WEST BENGAL PROCUREMENT</p><h1>Find your next<br>tender.</h1>
+<p class="subtitle">Search tender notices, open official documents, and share opportunities with your team.</p></div></section>
+<div class="wrap workspace">
+<section id="explore" aria-label="Tender directory">
+<div class="toolbar"><button id="browse" class="active" aria-pressed="true">All tenders</button><button id="saved" aria-pressed="false">Saved tenders</button><button id="deadlines" aria-pressed="false">Deadlines</button></div>
+<form id="filters" role="search">
+<label class="search">Search tenders<input id="q" name="q" type="search" placeholder="Search by authority, work or reference" maxlength="150"></label>
+<div class="filter-row">
+<label>District<select id="district" name="district"><option value="">All districts</option></select></label>
+<label>Department<select id="department" name="department"><option value="">All departments</option></select></label>
+<label>Status<select name="status"><option value="">Any status</option><option>Open</option><option>Upcoming</option><option>Closed</option><option>Corrigendum</option><option>Cancellation notice</option></select></label>
+<label>Sort by<select name="sort"><option value="closing">Closing date</option><option value="latest">Latest opening</option></select></label>
+<button type="submit" class="primary">Search</button></div>
+<details class="advanced"><summary>Budget and deadline filters</summary><div class="directory-filters">
+<label>Minimum budget (₹)<input name="budget_min" type="number" min="0" step=".01"></label>
+<label>Maximum budget (₹)<input name="budget_max" type="number" min="0" step=".01"></label>
+<label>Budget type<select name="budget_type"><option value="">Any budget</option><option value="official">Official</option><option value="estimated">Estimated</option><option value="missing">Undisclosed</option></select></label>
+<label>Closes from<input name="closes_from" type="date"></label>
+<label>Closes through<input name="closes_to" type="date"></label>
+</div></details>
+</form>
+<div class="results-head"><h2 id="heading">Tender notices</h2><span id="count" role="status"></span></div>
+<p class="source">Official source links and capture dates appear on each notice.</p>
+<div id="results" class="results"></div>
+</section>
+<section id="detail" hidden></section>
+<section id="awards-page" class="panel" hidden>
+<h2>Previous tender winners</h2>
+<p class="source">Contract awards with source links. Coverage includes selected published ADB records.</p>
+<form id="awards-form" class="stack">
+<label>Search awards<input name="q" type="search" maxlength="150" placeholder="Contractor, work or contract reference"></label>
+<div class="directory-filters">
+<label>Project district<select name="district" id="award-district"><option value="">All districts</option></select></label>
+<label>Department<select name="department" id="award-department"><option value="">All departments</option></select></label>
+<label>Work category<input name="category" maxlength="100" placeholder="e.g. Water infrastructure"></label>
+</div><button class="primary">Find winners</button>
+</form><p id="award-count" role="status"></p><div id="award-results" class="results"></div>
+</section>
+<section id="assistant-page" class="panel" hidden>
+<h2>Ask TenderGuru</h2><p class="source">Ask about tender listing data or published awards in the catalogue. Include a project district or department to narrow the search.</p>
+<form id="assistant-form" class="stack">
+<label>Search in<select name="scope" id="assistant-scope"><option value="awards">Previous winners</option><option value="tenders">Tender notices</option></select></label>
+<label>Question<textarea name="question" placeholder="Which companies won PWD contracts in Bankura?" minlength="3" maxlength="800" required></textarea></label>
+<button class="primary">Ask assistant</button>
+</form><p id="assistant-answer" class="answer" role="status"></p><div id="assistant-evidence"></div>
+</section>
+<section id="admin-page" class="panel" hidden>
+<h2>Source management</h2><p id="admin-status" role="status"></p>
+<div id="admin-tools" hidden><div class="directory-filters">
+<form id="bankura-form" class="stack">
+<h3>Bankura tender capture</h3>
+<label>Capture date<input type="date" name="checked" required></label>
+<label>Official listing HTML<input type="file" name="capture" accept=".html,.htm,text/html" required></label>
+<button class="primary">Import notices</button>
+</form>
+<form id="award-import-form" class="stack">
+<h3>Published contract awards</h3>
+<label>Award JSON file<input type="file" name="capture" accept=".json,application/json" required></label>
+<button class="primary">Import awards</button>
+</form>
+</div><h3>Source registry</h3><ul id="source-registry"></ul><h3>Recent source checks</h3><ul id="source-runs"></ul><h3>Recent imports</h3><ul id="import-history"></ul></div>
+</section>
+</div></main>
+<footer class="wrap">TenderGuru <span>West Bengal procurement intelligence</span></footer>
+<dialog id="auth"><form id="auth-form"><div class="dialog-head"><h2 id="auth-title">Sign in</h2><button type="button" id="dismiss" aria-label="Close">×</button></div>
+<label>Email<input name="email" type="email" autocomplete="email" required></label>
+<label>Password<input name="password" id="password" type="password" autocomplete="current-password" required minlength="12" maxlength="128"></label>
+<p id="auth-error" role="alert"></p><button id="auth-submit" class="primary">Sign in</button><button id="auth-toggle" type="button">Create an account</button></form></dialog>
+<p id="toast" role="status"></p>
+</body></html>

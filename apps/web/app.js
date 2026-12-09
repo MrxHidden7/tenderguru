@@ -1,0 +1,329 @@
+const el = id => document.getElementById(id);
+let currentTab = 'browse';
+let account = null;
+let savedIds = new Set();
+let formMode = 'login';
+let loadVersion = 0;
+let toastTimer;
+const formatter = new Intl.NumberFormat('en-IN', {style:'currency', currency:'INR', maximumFractionDigits:2});
+const dateFormat = new Intl.DateTimeFormat('en-IN', {day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
+const dateText = date => dateFormat.format(new Date(date + 'T00:00:00Z'));
+const activePage = {'/awards':'awards','/assistant':'assistant','/admin':'admin'}[window.location.pathname];
+if (activePage) {
+  document.body.classList.add('inner-page');
+  document.title = {awards:'Previous winners', assistant:'Ask TenderGuru', admin:'Source management'}[activePage] + ' · TenderGuru';
+}
+const detailId = window.location.pathname.match(/^\/tenders\/([^/]+)$/)?.[1];
+if (detailId) document.body.classList.add('inner-page');
+
+async function api(path, options) {
+  const response = await fetch('/api' + path, options);
+  const isJSON = response.headers.get('content-type')?.includes('application/json');
+  const body = isJSON ? await response.json() : null;
+  if (!response.ok || !isJSON) {
+    const detail = body?.detail;
+    if (typeof detail === 'string') throw new Error(detail);
+    if (response.status === 403) throw new Error('Access denied. Check your sign-in or site address.');
+    if (Array.isArray(detail)) throw new Error('Check the submitted fields and try again.');
+    throw new Error('The server could not complete the request. Please try again.');
+  }
+  return body;
+}
+function node(tag, text, className) {
+  const element = document.createElement(tag);
+  if (text) element.textContent = text;
+  if (className) element.className = className;
+  return element;
+}
+function link(text, href, className) {
+  const element = node('a', text, className);
+  element.href = href;
+  return element;
+}
+function button(text, action) {
+  const element = node('button', text);
+  element.type = 'button';
+  element.addEventListener('click', action);
+  return element;
+}
+function announce(text) {
+  el('toast').textContent = text;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el('toast').textContent = ''; }, 4250);
+}
+function money(tender) {
+  const budget = tender.budget;
+  return budget.amount ? budget.label + ' · ' + formatter.format(budget.amount) : budget.label;
+}
+function controls(tender) {
+  const path = '/tenders/' + tender.id;
+  const url = window.location.origin + path;
+  const summary = [tender.title, tender.reference, tender.district, money(tender), 'Closes ' + dateText(tender.closes), url].join('\n');
+  const actions = node('div', null, 'actions');
+  const save = button(savedIds.has(tender.id) ? 'Unsave' : 'Save', async () => {
+    if (!account) { el('auth').showModal(); return; }
+    save.disabled = true;
+    try {
+      const result = await api('/saved/' + tender.id, {method:savedIds.has(tender.id) ? 'DELETE' : 'PUT'});
+      if (result.saved) savedIds.add(tender.id);
+      else savedIds.delete(tender.id);
+      save.textContent = result.saved ? 'Unsave' : 'Save';
+      if (currentTab !== 'browse') await load();
+      announce(result.saved ? 'Tender saved.' : 'Tender removed.');
+    } catch(error) { announce(error.message); }
+    finally { save.disabled = false; }
+  });
+  const share = button('Copy link', async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      announce('Tender link copied.');
+    } catch { announce('Open the tender and copy the URL from your address bar.'); }
+  });
+  const whatsapp = link('WhatsApp', 'https://wa.me/?text=' + encodeURIComponent(summary), 'button');
+  const documentLink = link('Official PDF', tender.document, 'button');
+  for (const external of [whatsapp, documentLink]) {
+    external.target = '_blank';
+    external.rel = 'noopener noreferrer';
+  }
+  actions.append(documentLink, whatsapp, share, save);
+  return actions;
+}
+function record(tender, detail = false) {
+  const article = node('article', null, 'card');
+  const title = node(detail ? 'h2' : 'h3');
+  if (detail) title.textContent = tender.title;
+  else title.append(link(tender.title, '/tenders/' + tender.id));
+  const fields = node('div', null, 'fields');
+  fields.append(node('p', tender.district + ' · ' + tender.department, 'meta'),
+                node('p', 'Reference ' + tender.reference, 'meta'),
+                node('p', 'Listing closes ' + dateText(tender.closes), 'meta'));
+  const financial = node('strong', money(tender));
+  if (tender.budget.emd_percentage) financial.title = 'Estimated from EMD at ' + tender.budget.emd_percentage + '%. Actual value may differ.';
+  article.append(node('span', tender.status, 'badge'), title, fields, financial, controls(tender));
+  if (detail && tender.documents?.length > 1) {
+    const attachments = node('ul');
+    for (const [index, url] of tender.documents.entries()) {
+      const item = node('li');
+      item.append(link('Official attachment ' + (index + 1), url));
+      attachments.append(item);
+    }
+    article.append(attachments);
+  }
+  if (detail) article.append(link('Add deadline to calendar', '/api/calendar/' + tender.id), link('Ask about this notice', '/assistant?tender=' + tender.id), link(tender.district + ' District source listing', tender.source), node('p', 'Snapshot checked ' + dateText(tender.checked) + '. Confirm submission times and changes in the official notice.', 'meta'));
+  return article;
+}
+async function load() {
+  if (activePage) {
+    el('explore').hidden = true;
+    el(activePage + '-page').hidden = false;
+    if (activePage === 'awards') await loadAwards();
+    if (activePage === 'admin') await loadAdmin();
+    return;
+  }
+  const version = ++loadVersion;
+  if (detailId) {
+    el('explore').hidden = true;
+    el('detail').hidden = false;
+    try {
+      const tender = await api('/tenders/' + detailId);
+      document.title = tender.reference + ' · TenderGuru';
+      el('detail').replaceChildren(link('Back to tender search', '/'), record(tender, true));
+    } catch(error) { el('detail').replaceChildren(link('Back to tender search', '/'), node('p', error.message)); }
+    return;
+  }
+  el('heading').textContent = {saved:'Saved tenders', browse:'Tender notices', deadlines:'Saved tenders closing within 7 days'}[currentTab];
+  const params = currentTab === 'saved' ? new URLSearchParams({saved:'true'}) : new URLSearchParams(new FormData(el('filters')));
+  for (const [key, value] of [...params]) if (!value) params.delete(key);
+  el('count').textContent = 'Loading…';
+  try {
+    const rows = await api(currentTab === 'deadlines' ? '/deadlines' : '/tenders?' + params);
+    if (version !== loadVersion) return;
+    el('count').textContent = rows.length + (rows.length === 1 ? ' notice' : ' notices');
+    el('results').replaceChildren(...(rows.length ? rows.map(row => record(row)) :
+      [node('p', {saved:'You have no saved tenders.', deadlines:'No saved tenders close within 7 days.', browse:'No notices match these filters.'}[currentTab], 'empty')]));
+  } catch(error) {
+    if (version !== loadVersion) return;
+    el('count').textContent = '';
+    el('results').replaceChildren(node('p', error.message, 'empty'));
+  }
+}
+async function refreshAccount() {
+  const session = await api('/session');
+  account = session.email;
+  el('admin-link').hidden = !session.admin;
+  el('account').textContent = account ? 'Sign out' : 'Sign in';
+  savedIds = new Set(account ? (await api('/tenders?saved=true')).map(row => row.id) : []);
+}
+function selection(tab) {
+  currentTab = tab;
+  el('filters').hidden = tab !== 'browse';
+  for (const id of ['browse', 'saved', 'deadlines']) {
+    const active = id === tab;
+    el(id).classList.toggle('active', active);
+    el(id).setAttribute('aria-pressed', String(active));
+  }
+  return load();
+}
+el('filters').addEventListener('submit', event => { event.preventDefault(); load(); });
+el('browse').onclick = () => selection('browse');
+el('saved').onclick = () => account ? selection('saved') : el('auth').showModal();
+el('deadlines').onclick = () => account ? selection('deadlines') : el('auth').showModal();
+el('account').onclick = async () => {
+  if (!account) { el('auth').showModal(); return; }
+  try { await api('/session', {method:'DELETE'}); await refreshAccount(); await selection('browse'); }
+  catch(error) { announce(error.message); }
+};
+el('dismiss').onclick = () => el('auth').close();
+el('auth-toggle').onclick = () => {
+  formMode = formMode === 'login' ? 'signup' : 'login';
+  const title = formMode === 'login' ? 'Sign in' : 'Create an account';
+  el('auth-title').textContent = title;
+  el('auth-submit').textContent = title;
+  el('auth-toggle').textContent = formMode === 'login' ? 'Create an account' : 'Use existing account';
+  el('password').autocomplete = formMode === 'login' ? 'current-password' : 'new-password';
+  el('auth-error').textContent = '';
+};
+el('auth-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  el('auth-submit').disabled = true;
+  el('auth-error').textContent = '';
+  try {
+    const credentials = Object.fromEntries(new FormData(event.target));
+    await api('/session/' + formMode, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(credentials)});
+    event.target.reset();
+    el('auth').close();
+    await refreshAccount();
+    await load();
+  } catch(error) { el('auth-error').textContent = error.message; }
+  finally { el('auth-submit').disabled = false; }
+});
+const theme = document.documentElement.dataset;
+theme.theme = localStorage.getItem('theme') || 'light';
+el('theme').onclick = () => { theme.theme = theme.theme === 'dark' ? 'light' : 'dark'; localStorage.setItem('theme', theme.theme); };
+
+async function start() {
+  const [metadata, session] = await Promise.allSettled([api('/metadata'), refreshAccount()]);
+  if (metadata.status === 'fulfilled') {
+    for (const [id, key] of [['district','districts'],['department','departments'],['award-district','districts'],['award-department','departments']]) {
+      for (const item of metadata.value[key]) el(id).add(new Option(item, item));
+    }
+  }
+  if (session.status === 'rejected') announce('Account status could not be loaded.');
+  await load();
+}
+
+const postJSON = (path, body) => api(path, {
+  method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
+});
+
+function awardCard(award) {
+  const card = node('article', null, 'card');
+  const value = award.amount ? new Intl.NumberFormat('en-IN', {
+    style: 'currency', currency: award.currency, currencyDisplay: 'code'
+  }).format(award.amount) : 'Award value unavailable';
+  const contact = node('div', null, 'actions');
+  if (award.business_email) contact.append(link('Business email', 'mailto:' + award.business_email));
+  if (award.website) contact.append(link('Business website', award.website));
+  if (award.contact_source) contact.append(link('Contact source', award.contact_source));
+  card.append(node('span', award.category, 'badge'), node('h3', award.contractor),
+    node('p', award.title, 'meta'), node('p', award.district + ' · ' + award.department, 'meta'),
+    node('p', award.reference + (award.awarded ? ' · ' + dateText(award.awarded) : ''), 'meta'),
+    node('strong', value), link('Published award source', award.source),
+    contact.childNodes.length ? contact : node('p', 'Public business contact unavailable', 'meta'));
+  return card;
+}
+
+let awardVersion = 0;
+async function loadAwards() {
+  const version = ++awardVersion;
+  el('award-count').textContent = 'Searching…';
+  el('award-results').replaceChildren();
+  try {
+    const awards = await api('/awards?' + new URLSearchParams(new FormData(el('awards-form'))));
+    if (version !== awardVersion) return;
+    el('award-count').textContent = awards.length + (awards.length === 1 ? ' award' : ' awards');
+    el('award-results').replaceChildren(...(awards.length ? awards.map(awardCard) :
+      [node('p', 'No published awards match these filters.', 'empty')]));
+  } catch(error) {
+    if (version === awardVersion) el('award-count').textContent = error.message;
+  }
+}
+
+async function loadAdmin(message = '') {
+  const version = ++loadVersion;
+  el('admin-tools').hidden = true;
+  try {
+    const result = await api('/admin/sources');
+    if (version !== loadVersion) return;
+    el('admin-tools').hidden = false;
+    el('admin-status').textContent = [message, result.counts.tenders + ' tender notices',
+      result.counts.awards + ' published awards'].filter(Boolean).join(' · ');
+    el('source-registry').replaceChildren(...result.registry.map(source => {
+      const item = node('li');
+      item.append(link(source.name, source.url), document.createTextNode(' · ' + source.method));
+      return item;
+    }));
+    el('source-runs').replaceChildren(...(result.syncs.length ? result.syncs.map(run =>
+      node('li', run.district + ' · ' + new Date(run.checked_at).toLocaleString('en-IN') + ' · ' +
+        (run.error || run.records + ' notices'))) : [node('li', 'No scheduled checks have run.')]));
+    el('import-history').replaceChildren(...(result.imports.length ? result.imports.map(row =>
+      node('li', new Date(row.imported_at).toLocaleString('en-IN') + ' · ' + row.kind + ' · ' + row.records)) :
+      [node('li', 'No operator imports yet.')]));
+  } catch(error) {
+    if (version === loadVersion) el('admin-status').textContent = error.message;
+  }
+}
+
+el('awards-form').onsubmit = event => { event.preventDefault(); loadAwards(); };
+const assistantTender = new URLSearchParams(location.search).get('tender');
+if (assistantTender && /^(?:[a-z]+-)?\d{1,25}$/.test(assistantTender)) el('assistant-scope').value = 'tenders';
+el('assistant-form').onsubmit = async event => {
+  event.preventDefault();
+  if (!account) { el('auth').showModal(); return; }
+  const submit = event.submitter;
+  submit.disabled = true;
+  el('assistant-answer').textContent = 'Checking published awards…';
+  el('assistant-evidence').replaceChildren();
+  try {
+    const body = Object.fromEntries(new FormData(event.target));
+    if (assistantTender && body.scope === 'tenders') body.tender_id = assistantTender;
+    const result = await postJSON('/assistant', body);
+    el('assistant-answer').textContent = result.answer;
+    if (result.pdf_pages?.length && result.evidence[0]?.document) {
+      const pdf = new URL(result.evidence[0].document);
+      for (const pageNumber of result.pdf_pages) {
+        pdf.hash = 'page=' + pageNumber;
+        const item = node('p');
+        item.append(link('Official PDF · page ' + pageNumber, pdf.href));
+        el('assistant-evidence').append(item);
+      }
+    }
+    for (const row of result.evidence) {
+      const p = node('p');
+      p.append(link('[' + row.citation + '] ' + (row.contractor || row.title) + ' · ' + row.reference, row.document || row.source));
+      el('assistant-evidence').append(p);
+    }
+  } catch(error) { el('assistant-answer').textContent = error.message; }
+  finally { submit.disabled = false; }
+};
+
+for (const [id, kind] of [['bankura-form','bankura'],['award-import-form','awards']]) {
+  el(id).onsubmit = async event => {
+    event.preventDefault();
+    const submit = event.submitter;
+    submit.disabled = true;
+    const fields = new FormData(event.target);
+    try {
+      const file = fields.get('capture');
+      if (!file.size || file.size > 1_000_000) throw new Error('Choose a file between 1 byte and 1 MB.');
+      const content = await file.text();
+      const data = kind === 'bankura' ? {html: content, checked: fields.get('checked')} :
+        {awards: JSON.parse(content)};
+      const result = await postJSON('/admin/' + kind, data);
+      event.target.reset();
+      await loadAdmin(result.records + ' records processed.');
+    } catch(error) { el('admin-status').textContent = error.message; }
+    finally { submit.disabled = false; }
+  };
+}
+start();
