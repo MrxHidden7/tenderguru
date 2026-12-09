@@ -8,10 +8,10 @@ let toastTimer;
 const formatter = new Intl.NumberFormat('en-IN', {style:'currency', currency:'INR', maximumFractionDigits:2});
 const dateFormat = new Intl.DateTimeFormat('en-IN', {day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
 const dateText = date => dateFormat.format(new Date(date + 'T00:00:00Z'));
-const activePage = {'/awards':'awards','/assistant':'assistant','/admin':'admin'}[window.location.pathname];
+const activePage = {'/workspace':'workspace','/awards':'awards','/assistant':'assistant','/admin':'admin'}[window.location.pathname];
 if (activePage) {
   document.body.classList.add('inner-page');
-  document.title = {awards:'Previous winners', assistant:'Ask TenderGuru', admin:'Source management'}[activePage] + ' · TenderGuru';
+  document.title = {workspace:'My workspace', awards:'Previous winners', assistant:'Ask TenderGuru', admin:'Source management'}[activePage] + ' · TenderGuru';
 }
 const detailId = window.location.pathname.match(/^\/tenders\/([^/]+)$/)?.[1];
 if (detailId) document.body.classList.add('inner-page');
@@ -100,6 +100,9 @@ function record(tender, detail = false) {
   const financial = node('strong', money(tender));
   if (tender.budget.emd_percentage) financial.title = 'Estimated from EMD at ' + tender.budget.emd_percentage + '%. Actual value may differ.';
   article.append(node('span', tender.status, 'badge'), title, fields, financial, controls(tender));
+  if (detail) article.append(button('Open bid workspace', () => {
+    window.location.assign('/workspace?tender=' + encodeURIComponent(tender.id));
+  }));
   if (detail && tender.documents?.length > 1) {
     const attachments = node('ul');
     for (const [index, url] of tender.documents.entries()) {
@@ -117,6 +120,7 @@ async function load() {
     el('explore').hidden = true;
     el(activePage + '-page').hidden = false;
     if (activePage === 'awards') await loadAwards();
+    if (activePage === 'workspace') await loadWorkspace();
     if (activePage === 'admin') await loadAdmin();
     return;
   }
@@ -326,4 +330,54 @@ for (const [id, kind] of [['bankura-form','bankura'],['award-import-form','award
     finally { submit.disabled = false; }
   };
 }
+async function loadWorkspace() {
+  const version = ++loadVersion;
+  el('workspace-content').hidden = true;
+  if (!account) {
+    el('workspace-status').textContent = 'Sign in to manage your company profile and bids.';
+    return;
+  }
+  try {
+    const data = await api('/workspace');
+    const selected = new URLSearchParams(location.search).get('tender');
+    if (selected && !data.bids.some(item => item.tender.id === selected)) {
+      data.bids.unshift({tender:await api('/tenders/' + encodeURIComponent(selected)), stage:''});
+    }
+    if (version !== loadVersion) return;
+    for (const key of ['name','district','trades']) el('company-form').elements[key].value = data.profile[key] || '';
+    const cards = data.bids.map(({tender,stage}) => {
+      const card = node('article', null, 'card');
+      const label = node('label','Bid stage');
+      const select = node('select');
+      for (const value of ['','Considering','Preparing','Submitted','Won','Lost']) {
+        const option = new Option(value || 'Select stage',value);
+        option.disabled = !value;
+        select.add(option);
+      }
+      select.value = stage;
+      let previous = stage;
+      select.onchange = async () => {
+        select.disabled = true;
+        try {
+          await api('/workspace/bids/' + tender.id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({stage:select.value})});
+          previous = select.value;
+          announce('Bid stage saved.');
+        } catch(error) { select.value = previous; announce(error.message); }
+        finally { select.disabled = false; }
+      };
+      label.append(select);
+      card.append(link(tender.title,'/tenders/'+tender.id),label);
+      return card;
+    });
+    el('bid-list').replaceChildren(...(cards.length ? cards : [node('p','Open a tender and choose Open bid workspace to track it.')]));
+    el('workspace-content').hidden = false;
+    el('workspace-status').textContent = '';
+  } catch(error) { if (version === loadVersion) el('workspace-status').textContent = error.message; }
+}
+el('company-form').onsubmit = async event => {
+  event.preventDefault();
+  const body = Object.fromEntries(new FormData(event.target));
+  try { await api('/workspace/profile',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); announce('Company profile saved.'); }
+  catch(error) { announce(error.message); }
+};
 start();
