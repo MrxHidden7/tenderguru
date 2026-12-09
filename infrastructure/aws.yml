@@ -41,6 +41,14 @@ Parameters:
       Full ARN of the Secrets Manager secret holding the Anthropic API key, in the same region as this stack.
       The secret may be the plain key or JSON with an ANTHROPIC_API_KEY field. Leave empty to run without AI.
       If the secret uses a customer-managed KMS key, also allow this instance role to use that key.
+  MasterKeySecretArn:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^arn:aws[a-z-]*:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:[A-Za-z0-9/_+=.@-]+$'
+    Description: >-
+      Optional. Secrets Manager secret holding a Fernet key (44 characters, URL-safe base64) that lets operators
+      store and rotate Claude keys inside the app. Without it the app only uses the key from ClaudeSecretArn.
+      Losing this secret makes the keys stored in the app unreadable.
   ClaudeModel:
     Type: String
     Default: claude-opus-5-5
@@ -52,6 +60,7 @@ Parameters:
     Description: Initial daily Claude spending cap in USD. Operators can change it later in the app.
 Conditions:
   HasClaudeSecret: !Not [!Equals [!Ref ClaudeSecretArn, '']]
+  HasMasterKeySecret: !Not [!Equals [!Ref MasterKeySecretArn, '']]
 Resources:
   LoadBalancerSecurityGroup:
     Type: AWS::EC2::SecurityGroup
@@ -100,6 +109,16 @@ Resources:
                   Action: secretsmanager:GetSecretValue
                   Resource: !Ref ClaudeSecretArn
           - !Ref AWS::NoValue
+        - !If
+          - HasMasterKeySecret
+          - PolicyName: ReadMasterKey
+            PolicyDocument:
+              Version: '2012-10-17'
+              Statement:
+                - Effect: Allow
+                  Action: secretsmanager:GetSecretValue
+                  Resource: !Ref MasterKeySecretArn
+          - !Ref AWS::NoValue
   InstanceProfile:
     Type: AWS::IAM::InstanceProfile
     Properties:
@@ -145,6 +164,14 @@ Resources:
               echo 'Claude API key loaded from Secrets Manager.'
             else
               echo 'WARNING: Claude API key could not be loaded; AI features stay off.' >&2
+            fi
+          fi
+          if [ -n '${MasterKeySecretArn}' ]; then
+            if aws secretsmanager get-secret-value --region '${AWS::Region}' --secret-id '${MasterKeySecretArn}' \
+                 --query SecretString --output text | python3 -c 'import re,sys; v=sys.stdin.read().strip(); sys.exit(1) if not re.fullmatch("[A-Za-z0-9_-]{43}=", v) else print("TENDERGURU_MASTER_KEY=" + v)' >> /opt/tenderguru/service.env; then
+              echo 'Master key loaded from Secrets Manager.'
+            else
+              echo 'WARNING: master key could not be loaded; keys cannot be stored in the app.' >&2
             fi
           fi
           docker run -d --name tenderguru --restart unless-stopped -p 8000:8000 \

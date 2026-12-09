@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 import re
+import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -81,7 +82,13 @@ def now():
 
 
 def model_name():
-    return os.environ.get('TENDERGURU_CLAUDE_MODEL') or DEFAULT_MODEL
+    """Operator's chosen model, else the environment default, else the built-in default."""
+    try:
+        with connect() as db:
+            row = db.execute("SELECT value FROM ai_settings WHERE key='model'").fetchone()
+    except sqlite3.OperationalError:
+        row = None
+    return (row[0] if row else '') or os.environ.get('TENDERGURU_CLAUDE_MODEL') or DEFAULT_MODEL
 
 
 def cost_usd(model, usage):
@@ -104,32 +111,70 @@ def initialize_ai(db):
     CREATE TABLE IF NOT EXISTS company_credentials (user_id INTEGER PRIMARY KEY REFERENCES users(id), turnover_inr TEXT, similar_work_inr TEXT,
         registrations TEXT NOT NULL DEFAULT '[]', certifications TEXT NOT NULL DEFAULT '[]', updated_at TEXT NOT NULL);
     """)
+    from .aiadmin import initialize_admin
+    initialize_admin(db)
 
 
 # ---------------------------------------------------------------- settings and spend
+
+FEATURES = ('tender_analysis', 'chat')
+EXEMPT_FROM_USER_ALLOWANCE = ('chat_step', 'admin_test')
+
+
+def feature_group(feature):
+    return 'chat' if feature == 'chat_step' else feature
+
 
 def settings(db):
     stored = dict(db.execute('SELECT key,value FROM ai_settings'))
     enabled = stored.get('enabled', '0' if os.environ.get('TENDERGURU_AI_ENABLED') == '0' else '1') == '1'
     return {'enabled': enabled,
             'daily_usd_limit': Decimal(stored.get('daily_usd_limit', os.environ.get('TENDERGURU_AI_DAILY_USD', '5'))),
-            'user_daily_calls': int(stored.get('user_daily_calls', os.environ.get('TENDERGURU_AI_USER_CALLS', '12')))}
+            'monthly_usd_limit': Decimal(stored.get('monthly_usd_limit', os.environ.get('TENDERGURU_AI_MONTHLY_USD', '100'))),
+            'daily_token_limit': int(stored.get('daily_token_limit', '0')),  # 0 = no token limit
+            'user_daily_calls': int(stored.get('user_daily_calls', os.environ.get('TENDERGURU_AI_USER_CALLS', '12'))),
+            'features': {f: stored.get('feature_' + f, '1') == '1' for f in FEATURES},
+            'feature_daily_calls': {f: int(stored.get('calls_' + f, '0')) for f in FEATURES}}  # 0 = no feature limit
 
 
-def update_settings(db, enabled=None, daily_usd_limit=None, user_daily_calls=None):
-    for key, value in (('enabled', None if enabled is None else ('1' if enabled else '0')),
-                       ('daily_usd_limit', None if daily_usd_limit is None else str(Decimal(daily_usd_limit))),
-                       ('user_daily_calls', None if user_daily_calls is None else str(int(user_daily_calls)))):
+def update_settings(db, enabled=None, daily_usd_limit=None, user_daily_calls=None, monthly_usd_limit=None,
+                    daily_token_limit=None, features=None, feature_daily_calls=None, model=None):
+    pairs = [('enabled', None if enabled is None else ('1' if enabled else '0')),
+             ('daily_usd_limit', None if daily_usd_limit is None else str(Decimal(daily_usd_limit))),
+             ('monthly_usd_limit', None if monthly_usd_limit is None else str(Decimal(monthly_usd_limit))),
+             ('daily_token_limit', None if daily_token_limit is None else str(int(daily_token_limit))),
+             ('user_daily_calls', None if user_daily_calls is None else str(int(user_daily_calls)))]
+    for name, on in (features or {}).items():
+        if name not in FEATURES:
+            raise AIError('Unknown AI feature "%s".' % name)
+        pairs.append(('feature_' + name, '1' if on else '0'))
+    for name, limit in (feature_daily_calls or {}).items():
+        if name not in FEATURES:
+            raise AIError('Unknown AI feature "%s".' % name)
+        pairs.append(('calls_' + name, str(int(limit))))
+    if model is not None:
+        if model not in PRICES:
+            raise AIError('Choose one of the supported models: ' + ', '.join(sorted(PRICES)))
+        pairs.append(('model', model))
+    for key, value in pairs:
         if value is not None:
             db.execute('INSERT INTO ai_settings VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', (key, value))
 
 
-def spent_today(db):
+def _spent(db, pattern):
     total = Decimal(0)
-    for status, reserved, cost in db.execute("SELECT status,reserved_usd,cost_usd FROM ai_ledger WHERE day=? AND status IN ('reserved','settled')",
-                                             (today().isoformat(),)):
+    for status, reserved, cost in db.execute("SELECT status,reserved_usd,cost_usd FROM ai_ledger WHERE day LIKE ? AND status IN ('reserved','settled')",
+                                             (pattern,)):
         total += Decimal(cost if status == 'settled' and cost is not None else reserved)
     return total
+
+
+def spent_today(db):
+    return _spent(db, today().isoformat())
+
+
+def spent_month(db):
+    return _spent(db, today().isoformat()[:7] + '-%')
 
 
 def usage_summary():
@@ -138,9 +183,12 @@ def usage_summary():
         calls = db.execute("SELECT COUNT(*) FROM ai_ledger WHERE day=? AND status='settled'", (today().isoformat(),)).fetchone()[0]
         tokens = db.execute("SELECT COALESCE(SUM(input_tokens),0),COALESCE(SUM(output_tokens),0),COALESCE(SUM(cache_read_tokens),0) "
                             "FROM ai_ledger WHERE day=? AND status='settled'", (today().isoformat(),)).fetchone()
-        spent = spent_today(db)
+        spent, month = spent_today(db), spent_month(db)
     return {'enabled': config['enabled'], 'model': model_name(), 'daily_usd_limit': str(config['daily_usd_limit']),
-            'user_daily_calls': config['user_daily_calls'], 'spent_today_usd': str(spent), 'calls_today': calls,
+            'monthly_usd_limit': str(config['monthly_usd_limit']), 'daily_token_limit': config['daily_token_limit'],
+            'user_daily_calls': config['user_daily_calls'], 'features': config['features'],
+            'feature_daily_calls': config['feature_daily_calls'], 'spent_today_usd': str(spent),
+            'spent_month_usd': str(month), 'calls_today': calls,
             'input_tokens_today': tokens[0], 'output_tokens_today': tokens[1], 'cached_tokens_today': tokens[2]}
 
 
@@ -151,12 +199,29 @@ def reserve(user_id, feature, model, max_cost):
         config = settings(db)
         if not config['enabled']:
             raise AIUnavailable('AI features are switched off by the operator.')
+        group = feature_group(feature)
+        if not config['features'].get(group, True):
+            raise AIUnavailable('This AI feature is switched off by the operator.')
         if spent_today(db) + max_cost > config['daily_usd_limit']:
             raise AILimit('The daily AI spending limit has been reached. Try again tomorrow.')
-        # Follow-up model calls inside one chat turn are paid for but do not use up the user's call allowance.
-        calls = db.execute("SELECT COUNT(*) FROM ai_ledger WHERE user_id=? AND day=? AND feature!='chat_step' "
-                           "AND status IN ('reserved','settled')", (user_id, today().isoformat())).fetchone()[0]
-        if feature != 'chat_step' and calls >= config['user_daily_calls']:
+        if spent_month(db) + max_cost > config['monthly_usd_limit']:
+            raise AILimit('The monthly AI spending limit has been reached.')
+        if config['daily_token_limit']:
+            used = db.execute("SELECT COALESCE(SUM(COALESCE(input_tokens,0)+COALESCE(output_tokens,0)),0) FROM ai_ledger "
+                              "WHERE day=? AND status='settled'", (today().isoformat(),)).fetchone()[0]
+            if used >= config['daily_token_limit']:  # settled usage only, so one request can overshoot; the USD caps are exact
+                raise AILimit('The daily AI token limit has been reached. Try again tomorrow.')
+        if feature != 'chat_step' and config['feature_daily_calls'].get(group):
+            used = db.execute("SELECT COUNT(*) FROM ai_ledger WHERE day=? AND feature=? AND status IN ('reserved','settled')",
+                              (today().isoformat(), group)).fetchone()[0]
+            if used >= config['feature_daily_calls'][group]:
+                raise AILimit('The daily limit for this AI feature has been reached.')
+        # Follow-up model calls inside one chat turn, and operator tests, are paid for but do not use up the user's allowance.
+        placeholders = ','.join('?' * len(EXEMPT_FROM_USER_ALLOWANCE))
+        calls = db.execute("SELECT COUNT(*) FROM ai_ledger WHERE user_id=? AND day=? AND feature NOT IN (%s) "
+                           "AND status IN ('reserved','settled')" % placeholders,
+                           (user_id, today().isoformat(), *EXEMPT_FROM_USER_ALLOWANCE)).fetchone()[0]
+        if feature not in EXEMPT_FROM_USER_ALLOWANCE and calls >= config['user_daily_calls']:
             raise AILimit('You have reached your daily AI analysis limit.')
         return db.execute('INSERT INTO ai_ledger (user_id,day,feature,model,status,reserved_usd,created_at) VALUES (?,?,?,?,?,?,?)',
                           (user_id, today().isoformat(), feature, model, 'reserved', str(max_cost), now())).lastrowid
@@ -176,15 +241,16 @@ def release(ledger_id):
 # ---------------------------------------------------------------- provider
 
 class AnthropicProvider:
-    """Calls Claude through the official SDK. The key is read from ANTHROPIC_API_KEY."""
+    """Calls Claude through the official SDK with one API key (None lets the SDK read ANTHROPIC_API_KEY)."""
 
-    def __init__(self, model):
+    def __init__(self, model, api_key=None):
         self.model = model
+        self.api_key = api_key
 
     def complete(self, system, user, schema, max_tokens):
         import anthropic
         try:
-            client = anthropic.Anthropic(timeout=90.0, max_retries=2)
+            client = anthropic.Anthropic(api_key=self.api_key, timeout=90.0, max_retries=2)
             response = client.messages.create(
                 model=self.model, max_tokens=max_tokens, system=system,
                 messages=[{'role': 'user', 'content': user}],
@@ -214,7 +280,7 @@ class AnthropicProvider:
         """One tool-using turn. Returns text, tool calls, the raw content to replay, and usage."""
         import anthropic
         try:
-            client = anthropic.Anthropic(timeout=90.0, max_retries=2)
+            client = anthropic.Anthropic(api_key=self.api_key, timeout=90.0, max_retries=2)
             kwargs = {'tools': tools} if tools else {}
             response = client.messages.create(model=self.model, max_tokens=max_tokens, system=system,
                                               messages=messages, **kwargs)
@@ -250,13 +316,18 @@ def set_provider(provider):
 def get_provider():
     if _override is not None:
         return _override
-    if not os.environ.get('ANTHROPIC_API_KEY'):
+    from .aiadmin import FailoverProvider, credentials
+    creds = credentials()
+    if not creds:
         raise AIUnavailable('Claude is not configured. The operator must set ANTHROPIC_API_KEY.')
-    return AnthropicProvider(model_name())
+    return FailoverProvider(model_name(), creds)
 
 
 def configured():
-    return _override is not None or bool(os.environ.get('ANTHROPIC_API_KEY'))
+    if _override is not None:
+        return True
+    from .aiadmin import credentials
+    return bool(credentials())
 
 
 # ---------------------------------------------------------------- documents

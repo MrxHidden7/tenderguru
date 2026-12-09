@@ -121,3 +121,26 @@ EC2 user data runs only on an instance's first boot. Updating a running stack wi
 
 ### Not done
 - Nothing else from Stage 6 has been started. The in-app AWS key management in checklist section 22 (replace, live verify, rotation, fallback key, masked display) is not built; the key is read once from the environment.
+
+
+## Stage 6 — In-app AI controls (verified with stubbed Anthropic calls only)
+
+**Not verified against the real Anthropic API:** the live key check (`aiadmin.run_live_test`) is tested with a mocked SDK. First real use: replace a key in Admin > AI controls and confirm it activates; then use Test keys now.
+
+### Done (Admin page, operators only)
+- Kill switch, model selection (supported models only), daily and monthly USD limits, daily token limit, per-user daily requests, per-feature on/off and per-feature daily limits. USD limits and reservations are exact and atomic; the token limit counts settled usage only, so one request can overshoot it.
+- Keys: primary and fallback, stored encrypted (Fernet) with a master key kept outside the database (`TENDERGURU_MASTER_KEY`). Versioned, with a unique active key per role. Replacing needs: the operator's password again, the version the form was loaded with (a concurrent change by another operator is refused with 409), and a live request to Anthropic that must succeed before the new key is activated. Failed or untested keys are never activated. Masked display only (last four characters). Without the master key, in-app storage is off and the UI says so.
+- Rotation takes effect on the next request: keys are read per request, so there is no cache or shared flag to invalidate.
+- Controlled fallback: order is stored primary, environment key, stored fallback. A later key is tried only when the earlier one is rejected as unauthorised, never on rate limits or outages. Each rejection is audited.
+- Test keys now: one tiny request per configured key; test spend is recorded in the usage ledger (feature `admin_test`) and does not use up any user's allowance.
+- Usage and cost this month grouped by feature, model, user or day (requests, input, output and cached tokens, cost); spend today and this month on the dashboard.
+- Audit log of settings changes (old and new values), key activation and removal, key tests, rejected keys, wrong-password attempts and released reservations. No full key is ever written to the database, audit log or any response (tested). Five wrong passwords lock key actions for ten minutes.
+- Reconciliation: reservations whose request never finished (older than 15 minutes) are released automatically.
+- `aws.yml`: optional `MasterKeySecretArn` parameter loads the master key from Secrets Manager at first boot. Losing that secret makes stored keys unreadable.
+- 19 new tests (150 total passing); browser smoke test passes.
+
+### Not done
+- Multi-factor authentication and session-age rules for re-authentication (password only today).
+- Secrets Manager is not written to from the app: keys saved in-app live encrypted in the app database, not in Secrets Manager or KMS. Master key rotation is manual.
+- Per-user (rather than per-feature) token and spend limits, concurrency limits, async AI processing, and reconciliation against Anthropic's own billing data.
+- Other admin areas in checklist section 22 (tender and contractor management, source jobs, user management) are not built.

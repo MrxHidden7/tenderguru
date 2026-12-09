@@ -23,7 +23,7 @@ from .assistant import ask_claude, scoped_records
 from .awards import Award, find_awards
 from .import_bankura import parse, store_rows
 from .budget import budget as compute_budget
-from . import ai, chat, contractors, pipeline
+from . import ai, aiadmin, chat, contractors, pipeline
 from .sharing import FORMATS, MAX_BULK, PUBLIC_FIELDS, bulk_text, channels, share_text, short_date
 from .registry import (CATEGORIES, DISTRICT_REGISTRY, HIERARCHY, SOURCES, coverage_summary, resolve_district)
 from .catalog import ROOT, DISTRICTS, DEPARTMENTS, SOURCE, connect, decorate, initialize, today
@@ -710,10 +710,55 @@ class CredentialsBody(BaseModel):
     certifications: list[Annotated[str, StringConstraints(max_length=80)]] = Field(default_factory=list, max_length=30)
 
 
+Money = Annotated[str, StringConstraints(pattern=r'^\d{1,6}(\.\d{1,2})?$')]
+FeatureName = Literal['tender_analysis', 'chat']
+
+
 class AISettingsBody(BaseModel):
     enabled: bool | None = None
-    daily_usd_limit: Annotated[str, StringConstraints(pattern=r'^\d{1,6}(\.\d{1,2})?$')] | None = None
+    daily_usd_limit: Money | None = None
+    monthly_usd_limit: Money | None = None
+    daily_token_limit: int | None = Field(None, ge=0, le=1_000_000_000)
     user_daily_calls: int | None = Field(None, ge=0, le=1000)
+    features: dict[FeatureName, bool] | None = None
+    feature_daily_calls: dict[FeatureName, Annotated[int, Field(ge=0, le=100_000)]] | None = None
+    model: Annotated[str, StringConstraints(pattern=r'^[a-z0-9.-]{3,60}$')] | None = None
+
+
+class KeyBody(BaseModel):
+    key: Annotated[str, StringConstraints(max_length=400)]
+    password: Annotated[str, StringConstraints(min_length=1, max_length=128)]
+    expected_version: int = Field(ge=0)
+
+
+class RevokeBody(BaseModel):
+    password: Annotated[str, StringConstraints(min_length=1, max_length=128)]
+    expected_version: int = Field(ge=1)
+
+
+class TestBody(BaseModel):
+    model: Annotated[str, StringConstraints(pattern=r'^[a-z0-9.-]{3,60}$')] | None = None
+
+
+def reauthenticate(account_id, password):
+    """Operators confirm their password again before any key change. Repeated failures lock the action for ten minutes."""
+    try:
+        with connect() as db:
+            aiadmin.check_reauth_allowed(db, account_id)
+            row = db.execute('SELECT password FROM users WHERE id=?', (account_id,)).fetchone()
+            salt, expected = row[0].split(':')
+            good = hmac.compare_digest(password_hash(password, salt), expected)
+            if not good:
+                aiadmin.audit(db, account_id, 'reauth_failed', {})
+    except ai.AIError as error:
+        ai_failure(error)
+    if not good:
+        raise HTTPException(403, 'Password is incorrect.')
+
+
+def ai_admin_state():
+    aiadmin.reconcile()
+    return ai.usage_summary() | {'configured': ai.configured(), 'models': sorted(ai.PRICES), 'keys': aiadmin.key_status()}
 
 
 class AnalysisRequest(BaseModel):
@@ -806,15 +851,91 @@ def tender_risks(tender_id: str):
 @app.get('/api/admin/ai')
 def admin_ai(request: Request):
     operator(request)
-    return ai.usage_summary() | {'configured': ai.configured()}
+    return ai_admin_state()
 
 
 @app.put('/api/admin/ai')
 def admin_ai_settings(body: AISettingsBody, request: Request):
-    operator(request)
+    uid = operator(request)[0]
+    if body.model is not None and body.model not in ai.PRICES:
+        raise HTTPException(422, 'Choose one of the supported models: ' + ', '.join(sorted(ai.PRICES)))
+    before = ai.usage_summary()
+    try:
+        with connect() as db:
+            ai.update_settings(db, body.enabled, body.daily_usd_limit, body.user_daily_calls, body.monthly_usd_limit,
+                               body.daily_token_limit, body.features, body.feature_daily_calls, body.model)
+    except ai.AIError as error:
+        ai_failure(error)
+    after = ai.usage_summary()
+    changed = {key: {'from': before[key], 'to': after[key]} for key in
+               ('enabled', 'model', 'daily_usd_limit', 'monthly_usd_limit', 'daily_token_limit', 'user_daily_calls',
+                'features', 'feature_daily_calls') if before[key] != after[key]}
+    if changed:
+        with connect() as db:
+            aiadmin.audit(db, uid, 'settings_changed', changed)
+    return ai_admin_state()
+
+
+@app.post('/api/admin/ai/test')
+def admin_ai_test(request: Request, body: TestBody = TestBody()):
+    """Send one tiny real request with every configured key, so the operator sees which keys work."""
+    uid = operator(request)[0]
+    model = body.model or ai.model_name()
+    if model not in ai.PRICES:
+        raise HTTPException(422, 'Choose one of the supported models: ' + ', '.join(sorted(ai.PRICES)))
+    creds = aiadmin.credentials()
+    if not creds:
+        raise HTTPException(503, 'No Claude key is configured.')
+    results = []
+    for cred in creds:
+        try:
+            results.append({'source': cred['source']} | aiadmin.run_live_test(uid, cred['key'], model))
+        except ai.AIError as error:
+            results.append({'source': cred['source'], 'ok': False, 'error': error.message})
     with connect() as db:
-        ai.update_settings(db, body.enabled, body.daily_usd_limit, body.user_daily_calls)
-    return ai.usage_summary() | {'configured': ai.configured()}
+        aiadmin.audit(db, uid, 'keys_tested', {'model': model, 'results': [[r['source'], r['ok']] for r in results]})
+    return {'model': model, 'results': results}
+
+
+@app.put('/api/admin/ai/keys/{role}')
+def admin_ai_key(role: Literal['primary', 'fallback'], body: KeyBody, request: Request):
+    """Replace a key: password again, live check against Anthropic, then an atomic versioned swap."""
+    uid = operator(request)[0]
+    reauthenticate(uid, body.password)
+    try:
+        key = aiadmin.clean_key(body.key)
+        if not aiadmin.can_store_keys():
+            raise aiadmin.AdminError('Storing keys in the app needs TENDERGURU_MASTER_KEY to be set by the operator. '
+                                     'Until then, use the environment or Secrets Manager.')
+        proof = aiadmin.run_live_test(uid, key, ai.model_name())
+        aiadmin.store_key(uid, role, key, body.expected_version, ai.now())
+    except ai.AIError as error:
+        ai_failure(error)
+    return ai_admin_state() | {'verified': proof}
+
+
+@app.post('/api/admin/ai/keys/{role}/revoke')
+def admin_ai_key_revoke(role: Literal['primary', 'fallback'], body: RevokeBody, request: Request):
+    uid = operator(request)[0]
+    reauthenticate(uid, body.password)
+    try:
+        aiadmin.revoke_key(uid, role, body.expected_version)
+    except ai.AIError as error:
+        ai_failure(error)
+    return ai_admin_state()
+
+
+@app.get('/api/admin/ai/usage')
+def admin_ai_usage(request: Request, group: Literal['model', 'feature', 'user', 'day'] = 'feature',
+                   month: Annotated[str, StringConstraints(pattern=r'^\d{4}-\d{2}$')] | None = None):
+    operator(request)
+    return aiadmin.usage_report(group, month)
+
+
+@app.get('/api/admin/audit')
+def admin_audit_log(request: Request):
+    operator(request)
+    return aiadmin.read_audit()
 
 
 @app.get('/api/admin/corrections')

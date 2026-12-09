@@ -104,7 +104,29 @@
 <label>Award JSON file<input type="file" name="capture" accept=".json,application/json" required></label>
 <button class="primary">Import awards</button>
 </form>
-</div><h3>Source registry</h3><ul id="source-registry"></ul><h3>Recent source checks</h3><ul id="source-runs"></ul><h3>Recent imports</h3><ul id="import-history"></ul></div>
+</div><h3>Source registry</h3><ul id="source-registry"></ul><h3>Recent source checks</h3><ul id="source-runs"></ul><h3>Recent imports</h3><ul id="import-history"></ul>
+<h3>AI controls</h3><div id="ai-admin" class="stack">
+<p id="ai-summary" role="status"></p>
+<form id="ai-limits-form" class="stack">
+<label><input type="checkbox" name="enabled"> AI switched on (turn off to stop all AI at once)</label>
+<label>Model<select name="model" id="ai-model"></select></label>
+<label>Daily spend limit (USD)<input name="daily_usd_limit" inputmode="decimal" required pattern="\d{1,6}(\.\d{1,2})?"></label>
+<label>Monthly spend limit (USD)<input name="monthly_usd_limit" inputmode="decimal" required pattern="\d{1,6}(\.\d{1,2})?"></label>
+<label>Daily token limit (0 = no limit)<input name="daily_token_limit" inputmode="numeric" required pattern="\d{1,10}"></label>
+<label>AI requests per user per day<input name="user_daily_calls" inputmode="numeric" required pattern="\d{1,4}"></label>
+<label><input type="checkbox" name="feature_tender_analysis"> Document analysis on</label>
+<label>Document analyses per day (0 = no limit)<input name="calls_tender_analysis" inputmode="numeric" required pattern="\d{1,6}"></label>
+<label><input type="checkbox" name="feature_chat"> Chat assistant on</label>
+<label>Chat questions per day (0 = no limit)<input name="calls_chat" inputmode="numeric" required pattern="\d{1,6}"></label>
+<div class="actions"><button class="primary">Save AI settings</button><button type="button" id="ai-test">Test keys now</button></div>
+</form>
+<p id="ai-test-result" role="status"></p>
+<div id="ai-keys" class="stack"></div>
+<h4>Usage and cost this month</h4>
+<label>Group by<select id="ai-group"><option value="feature">Feature</option><option value="model">Model</option><option value="user">User</option><option value="day">Day</option></select></label>
+<ul id="ai-usage"></ul>
+<h4>Audit log</h4><ul id="ai-audit"></ul></div>
+</div>
 </section>
 </div></main>
 <footer class="wrap">TenderGuru <span>West Bengal procurement intelligence</span></footer>

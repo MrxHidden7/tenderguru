@@ -564,11 +564,91 @@ async function loadAdmin(message = '') {
     el('import-history').replaceChildren(...(result.imports.length ? result.imports.map(row =>
       node('li', new Date(row.imported_at).toLocaleString('en-IN') + ' · ' + row.kind + ' · ' + row.records)) :
       [node('li', 'No operator imports yet.')]));
+    await loadAdminAI();
   } catch(error) {
     if (version === loadVersion) el('admin-status').textContent = error.message;
   }
 }
 
+const usd = value => '$' + Number(value).toFixed(2);
+function keyForm(role, state) {
+  const current = state.keys[role];
+  const form = node('form', null, 'stack');
+  form.append(node('h4', (role === 'primary' ? 'Primary key' : 'Fallback key')),
+    node('p', current ? 'Active: version ' + current.version + ' · ' + current.masked + ' · added ' + new Date(current.added_at).toLocaleString('en-IN') : 'No key stored in the app.', 'meta'));
+  if (role === 'primary') form.append(node('p', state.keys.environment_key_present ? 'An environment (AWS Secrets Manager) key is also set and is used after the stored primary key.' : 'No environment key is set.', 'meta'));
+  if (!state.keys.can_store_keys) { form.append(node('p', 'Storing keys here is off: the operator must set TENDERGURU_MASTER_KEY. Use the environment or Secrets Manager instead.', 'meta')); return form; }
+  const key = node('input'); key.type = 'password'; key.autocomplete = 'off'; key.maxLength = 400; key.placeholder = 'sk-ant-…';
+  const password = node('input'); password.type = 'password'; password.autocomplete = 'current-password'; password.maxLength = 128;
+  const keyLabel = node('label', 'New API key'); keyLabel.append(key);
+  const passwordLabel = node('label', 'Your password (to confirm)'); passwordLabel.append(password);
+  const save = node('button', current ? 'Verify and replace' : 'Verify and activate'); save.className = 'primary';
+  form.append(keyLabel, passwordLabel, save);
+  form.onsubmit = async event => {
+    event.preventDefault(); save.disabled = true;
+    try {
+      await api('/admin/ai/keys/' + role, {method: 'PUT', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({key: key.value.trim(), password: password.value, expected_version: current ? current.version : 0})});
+      key.value = ''; password.value = '';
+      announce('Key verified with Anthropic and activated.');
+      await loadAdminAI();
+    } catch(error) { announce(error.message); save.disabled = false; }
+  };
+  if (current) {
+    const revoke = button('Remove this key', async () => {
+      if (!password.value) { announce('Enter your password to confirm.'); return; }
+      try {
+        await api('/admin/ai/keys/' + role + '/revoke', {method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({password: password.value, expected_version: current.version})});
+        announce('Key removed.'); await loadAdminAI();
+      } catch(error) { announce(error.message); }
+    });
+    form.append(revoke);
+  }
+  return form;
+}
+function fillAI(state) {
+  const form = el('ai-limits-form').elements;
+  form.enabled.checked = state.enabled;
+  el('ai-model').replaceChildren(...state.models.map(id => { const option = node('option', id); option.value = id; return option; }));
+  form.model.value = state.model;
+  for (const name of ['daily_usd_limit', 'monthly_usd_limit', 'daily_token_limit', 'user_daily_calls']) form[name].value = state[name];
+  for (const name of ['tender_analysis', 'chat']) {
+    form['feature_' + name].checked = state.features[name];
+    form['calls_' + name].value = state.feature_daily_calls[name];
+  }
+  el('ai-summary').textContent = (state.configured ? 'Claude is configured.' : 'No Claude key is configured: AI features are unavailable.') +
+    ' Today ' + usd(state.spent_today_usd) + ' of ' + usd(state.daily_usd_limit) + ' · this month ' + usd(state.spent_month_usd) +
+    ' of ' + usd(state.monthly_usd_limit) + ' · ' + state.calls_today + ' requests, ' + (state.input_tokens_today + state.output_tokens_today).toLocaleString('en-IN') + ' tokens today.';
+  el('ai-keys').replaceChildren(keyForm('primary', state), keyForm('fallback', state));
+}
+async function loadAdminAI() {
+  const state = await api('/admin/ai');
+  fillAI(state);
+  const [usage, audit] = await Promise.all([api('/admin/ai/usage?group=' + el('ai-group').value), api('/admin/audit')]);
+  el('ai-usage').replaceChildren(...(usage.rows.length ? usage.rows.map(row => node('li', row.label + ' · ' + row.requests + ' requests · ' +
+    (row.input_tokens + row.output_tokens).toLocaleString('en-IN') + ' tokens (' + row.cached_tokens.toLocaleString('en-IN') + ' cached) · ' + usd(row.cost_usd))) : [node('li', 'No AI usage this month.')]));
+  el('ai-audit').replaceChildren(...(audit.length ? audit.slice(0, 30).map(row => node('li', new Date(row.at).toLocaleString('en-IN') + ' · ' + row.actor + ' · ' + row.action.replaceAll('_', ' '))) : [node('li', 'No admin AI actions yet.')]));
+}
+el('ai-group').onchange = () => loadAdminAI().catch(error => announce(error.message));
+el('ai-limits-form').onsubmit = async event => {
+  event.preventDefault();
+  const f = event.target.elements;
+  const body = {enabled: f.enabled.checked, model: f.model.value, daily_usd_limit: f.daily_usd_limit.value.trim(), monthly_usd_limit: f.monthly_usd_limit.value.trim(),
+    daily_token_limit: Number(f.daily_token_limit.value), user_daily_calls: Number(f.user_daily_calls.value),
+    features: {tender_analysis: f.feature_tender_analysis.checked, chat: f.feature_chat.checked},
+    feature_daily_calls: {tender_analysis: Number(f.calls_tender_analysis.value), chat: Number(f.calls_chat.value)}};
+  try { await api('/admin/ai', {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}); announce('AI settings saved.'); await loadAdminAI(); }
+  catch(error) { announce(error.message); }
+};
+el('ai-test').onclick = async () => {
+  el('ai-test-result').textContent = 'Sending one small test request to each key…';
+  try {
+    const result = await api('/admin/ai/test', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({model: el('ai-model').value})});
+    el('ai-test-result').textContent = result.results.map(r => r.source + ': ' + (r.ok ? 'working (' + r.milliseconds + ' ms)' : 'failed - ' + r.error)).join(' · ');
+    await loadAdminAI();
+  } catch(error) { el('ai-test-result').textContent = error.message; }
+};
 el('awards-form').onsubmit = event => { event.preventDefault(); loadAwards(); };
 const assistantTender = new URLSearchParams(location.search).get('tender');
 const suggestions = ['Find 10 PWD contractors in Bankura and their contact details.', 'Which tenders close in the next 7 days?',
