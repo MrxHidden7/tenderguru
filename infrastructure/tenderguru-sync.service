@@ -1,0 +1,9 @@
+[Unit]
+Description=Import TenderGuru district tender listings
+Requires=docker.service
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/docker exec tenderguru python -m services.api.district_sources
+TimeoutStartSec=120
