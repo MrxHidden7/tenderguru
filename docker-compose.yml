@@ -11,5 +11,11 @@ services:
       TENDERGURU_SECURE_COOKIE: ${TENDERGURU_SECURE_COOKIE:-0}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       TENDERGURU_CLAUDE_MODEL: ${TENDERGURU_CLAUDE_MODEL:-}
+  fetcher:
+    build: .
+    restart: unless-stopped
+    command: ["/bin/sh", "-c", "while true; do python -u -m services.api.district_sources; sleep 21600; done"]
+    volumes:
+      - catalogue:/data
 volumes:
   catalogue:

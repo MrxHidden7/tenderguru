@@ -79,3 +79,7 @@ The [deployment guide](docs/aws-deployment.md) covers the GitHub verification wo
 The application supports one-pass checks for Bankura, Birbhum, Howrah and Purulia public district listings. Run `python -m services.api.district_sources` or use the optional AWS timer. These adapters check the first listing page. They record failures and preserve earlier records. GeM, state procurement portal sessions, and archive pagination require additional connectors.
 
 Tender search supports optional listing deadline bounds and official, estimated, or undisclosed budget filters. The **Deadlines** tab shows saved notices closing within seven days. A tender detail page can download an iCalendar event and request Claude analysis of the official source PDF when the provider is configured.
+
+### Automatic tender fetching
+
+The Compose deployment starts a separate fetcher on launch. It synchronizes the four configured district listings, then waits six hours before its next pass. The AWS template enables its startup fetch and six-hour timer by default on new instances. Each adapter follows published next-page links within the source listing, up to 20 pages per district per pass. Administrators can see counts and errors under Source management. Existing EC2 installations need the updated image and timer installed to adopt these changes.
