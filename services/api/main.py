@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from typing_extensions import Annotated
 
 from .assistant import ask_claude, scoped_records
+from . import awards as awards_module
 from .awards import Award, find_awards
 from .import_bankura import parse, store_rows
 from .budget import budget as compute_budget
@@ -182,7 +183,7 @@ def budget_preview(official: Decimal | None = None, emd: Decimal | None = None,
 
 @app.get('/api/tenders')
 def tenders(request: Request, q: str = '', district: str = '', department: str = '', category: str = '',
-            status: Literal['', 'Open', 'Upcoming', 'Closed', 'Cancellation notice', 'Corrigendum'] = '', saved: bool = False,
+            status: Literal['', 'Open', 'Upcoming', 'Closed', 'Cancellation notice', 'Corrigendum', 'Award notice'] = '', saved: bool = False,
             sort: Literal['closing', 'latest'] = 'closing',
             closes_from: date | None = None, closes_to: date | None = None,
             budget_min: Annotated[Decimal | None, Query(ge=0, le=10**15)] = None,
@@ -1027,6 +1028,75 @@ def admin_set_work_type(tender_id: Annotated[str, Path(max_length=80)], body: Wo
         db.execute('UPDATE tenders SET data=? WHERE id=?', (json.dumps(row), tender_id))
         aiadmin.audit(db, uid, 'work_type_set', {'tender': tender_id, 'from': before, 'to': chosen['name']})
     return {'id': tender_id, 'category': chosen['name'], 'categories': row['categories'], 'category_basis': row['category_basis']}
+
+
+class AwardNoticeBody(BaseModel):
+    contractor: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=240)]
+    department: Annotated[str, StringConstraints(max_length=150)]
+    category: Annotated[str, StringConstraints(max_length=100)]
+    amount: Decimal | None = Field(default=None, gt=0, max_digits=18, decimal_places=2)
+    awarded: date | None = None
+
+
+def _award_notices(db, limit=200):
+    awards = {award['id']: award for (data,) in db.execute('SELECT data FROM awards') for award in [json.loads(data)]}
+    rows = []
+    for (data,) in db.execute('SELECT data FROM tenders ORDER BY id'):
+        row = json.loads(data)
+        if row.get('notice_type') == 'Award notice':
+            rows.append({'id': row['id'], 'title': row['title'], 'district': row['district'], 'reference': row.get('reference'),
+                         'published': row['opens'], 'document': row['document'], 'department': row['department'],
+                         'category': row.get('category'), 'award': awards.get(awards_module.NOTICE_PREFIX + row['id'])})
+    rows.sort(key=lambda r: r['published'], reverse=True)
+    rows.sort(key=lambda r: r['award'] is not None)  # notices still waiting for an operator come first, newest first
+    return rows[:limit]
+
+
+@app.get('/api/admin/award-notices')
+def admin_award_notices(request: Request):
+    """Official award notices found in the district listings, and the awards operators recorded from them."""
+    operator(request)
+    with connect() as db:
+        rows = _award_notices(db)
+    return {'notices': rows, 'recorded': sum(1 for r in rows if r['award']),
+            'departments': DEPARTMENT_NAMES, 'categories': [{'slug': r['slug'], 'name': r['name']} for r in CATEGORIES]}
+
+
+@app.put('/api/admin/award-notices/{tender_id}')
+def admin_record_award(tender_id: Annotated[str, Path(max_length=80)], body: AwardNoticeBody, request: Request):
+    """Record what an award notice says. The award's source is the notice PDF, so anyone can check it."""
+    uid = operator(request)[0]
+    if body.department not in DEPARTMENT_NAMES:
+        raise HTTPException(422, 'Choose one of the registered departments.')
+    chosen = resolve_category(body.category)
+    if not chosen:
+        raise HTTPException(422, 'Choose one of the registered work categories.')
+    with connect() as db:
+        db.execute('BEGIN IMMEDIATE')
+        found = db.execute('SELECT data FROM tenders WHERE id=?', (tender_id,)).fetchone()
+        if not found:
+            raise HTTPException(404, 'Notice not found.')
+        try:
+            award = awards_module.award_from_notice(json.loads(found[0]), body.contractor, body.department, chosen['name'], body.amount, body.awarded)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
+        existed = db.execute('SELECT 1 FROM awards WHERE id=?', (award.id,)).fetchone() is not None
+        db.execute('INSERT INTO awards VALUES (?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data', (award.id, award.model_dump_json()))
+        aiadmin.audit(db, uid, 'award_recorded', {'notice': tender_id, 'contractor': award.contractor, 'updated': existed})
+    return json.loads(award.model_dump_json())
+
+
+@app.delete('/api/admin/award-notices/{tender_id}')
+def admin_remove_award(tender_id: Annotated[str, Path(max_length=80)], request: Request):
+    """Remove an award recorded by mistake (only awards created from notices, never imported ones)."""
+    uid = operator(request)[0]
+    with connect() as db:
+        db.execute('BEGIN IMMEDIATE')
+        removed = db.execute('DELETE FROM awards WHERE id=?', (awards_module.NOTICE_PREFIX + tender_id,)).rowcount
+        if not removed:
+            raise HTTPException(404, 'No award was recorded from this notice.')
+        aiadmin.audit(db, uid, 'award_removed', {'notice': tender_id})
+    return {'removed': True}
 
 
 class ReadBody(BaseModel):

@@ -21,7 +21,7 @@
 <label>District<select id="district" name="district"><option value="">All districts</option></select></label>
 <label>Department<select id="department" name="department"><option value="">All departments</option></select></label>
 <label>Work type<select id="category" name="category"><option value="">All work types</option></select></label>
-<label>Status<select name="status"><option value="">Any status</option><option>Open</option><option>Upcoming</option><option>Closed</option><option>Corrigendum</option><option>Cancellation notice</option></select></label>
+<label>Status<select name="status"><option value="">Any status</option><option>Open</option><option>Upcoming</option><option>Closed</option><option>Corrigendum</option><option>Cancellation notice</option><option>Award notice</option></select></label>
 <label>Sort by<select name="sort"><option value="closing">Closing date</option><option value="latest">Latest opening</option></select></label>
 <button type="submit" class="primary">Search</button></div>
 <details class="advanced"><summary>Budget and deadline filters</summary><div class="directory-filters">
@@ -113,6 +113,9 @@
 <h3>Work type review</h3><div id="work-types" class="stack">
 <p id="work-types-summary" role="status"></p>
 <ul id="work-types-review"></ul></div>
+<h3>Award notices</h3><div id="award-notices" class="stack">
+<p id="award-notices-summary" role="status"></p>
+<ul id="award-notices-list"></ul></div>
 <h3>AI controls</h3><div id="ai-admin" class="stack">
 <p id="ai-summary" role="status"></p>
 <form id="ai-limits-form" class="stack">

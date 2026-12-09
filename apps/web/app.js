@@ -583,6 +583,7 @@ async function loadAdmin(message = '') {
     await loadAdminAI();
     await loadClassification();
     await loadWorkTypes();
+    await loadAwardNotices();
   } catch(error) {
     if (version === loadVersion) el('admin-status').textContent = error.message;
   }
@@ -656,7 +657,7 @@ el('doc-reading-run').onclick = async () => {
   try {
     const r = await api('/admin/document-reading', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({limit})});
     announce('Read ' + r.read + ' documents: ' + r.work_types_set + ' work types and ' + r.departments_set + ' departments set' + (r.stopped ? '. Stopped: ' + r.stopped : '.'));
-    await loadAdminAI(); await loadClassification(); await loadWorkTypes();
+    await loadAdminAI(); await loadClassification(); await loadWorkTypes(); await loadAwardNotices();
   } catch(error) { announce(error.message); await loadDocReading().catch(() => {}); }
 };
 async function loadAdminAI() {
@@ -713,7 +714,58 @@ el('classification-rerun').onclick = async () => {
   try { const r = await api('/admin/classification/rerun', {method: 'POST'}); announce('Rules re-run: ' + r.changed + ' tenders changed.'); await loadClassification(); }
   catch(error) { announce(error.message); }
 };
-async function loadWorkTypes() {
+function awardForm(item, data) {
+  const form = node('form', null, 'stack');
+  const field = (label, control) => { const l = node('label', label); l.append(control); form.append(l); return control; };
+  const input = (name, type = 'text') => { const i = node('input'); i.name = name; i.type = type; return i; };
+  const contractor = field('Contractor named in the notice', input('contractor'));
+  const amount = field('Amount in rupees (leave empty if the notice does not state it)', input('amount'));
+  amount.inputMode = 'decimal';
+  const awarded = field('Date of the order (if stated)', input('awarded', 'date'));
+  const department = field('Department', node('select'));
+  for (const name of data.departments) { const option = node('option', name); option.value = name; department.append(option); }
+  department.value = data.departments.includes(item.department) ? item.department : data.departments[0];
+  const category = field('Work category', node('select'));
+  category.required = true;
+  const blank = node('option', 'Choose work category…'); blank.value = ''; category.append(blank);
+  for (const row of data.categories) { const option = node('option', row.name); option.value = row.slug; category.append(option); }
+  const current = data.categories.find(row => row.name === (item.award ? item.award.category : item.category));
+  category.value = current ? current.slug : '';
+  if (item.award) {
+    contractor.value = item.award.contractor; amount.value = item.award.amount || ''; awarded.value = item.award.awarded || '';
+    department.value = item.award.department;
+  }
+  contractor.required = true;
+  const save = node('button', item.award ? 'Update award' : 'Record award'); save.className = 'primary';
+  form.append(save);
+  form.onsubmit = async event => {
+    event.preventDefault();
+    const body = {contractor: contractor.value.trim(), department: department.value, category: category.value,
+      amount: amount.value.trim() || null, awarded: awarded.value || null};
+    try { await api('/admin/award-notices/' + encodeURIComponent(item.id), {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+      announce('Award recorded.'); await loadAwardNotices(); } catch(error) { announce(error.message); }
+  };
+  if (item.award) {
+    const remove = button('Remove award', async () => {
+      try { await api('/admin/award-notices/' + encodeURIComponent(item.id), {method: 'DELETE'}); announce('Award removed.'); await loadAwardNotices(); }
+      catch(error) { announce(error.message); }
+    });
+    form.append(remove);
+  }
+  return form;
+}
+async function loadAwardNotices() {
+  const data = await api('/admin/award-notices');
+  el('award-notices-summary').textContent = data.notices.length ? data.notices.length + ' award notices found in district listings, ' + data.recorded +
+    ' recorded as awards. Most are scanned images, so read the official PDF and enter what it says; the award then cites that PDF as its source.' :
+    'No award notices have been found in the district listings yet. Few districts publish them on these pages; awards can also be imported from a file above.';
+  el('award-notices-list').replaceChildren(...data.notices.map(item => {
+    const li = node('li');
+    const link = node('a', 'Official PDF'); link.href = item.document; link.target = '_blank'; link.rel = 'noopener noreferrer';
+    li.append(node('strong', item.district + ' · ' + item.title), node('p', (item.award ? 'Recorded: ' + item.award.contractor : 'Not recorded yet') + ' · published ' + dateText(item.published), 'meta'), link, awardForm(item, data));
+    return li;
+  }));
+}async function loadWorkTypes() {
   const data = await api('/admin/work-types?limit=25');
   const c = data.summary;
   el('work-types-summary').textContent = c.total + ' tenders: ' + c.operator + ' set by an operator, ' + c.document_read + ' read from documents, ' + c.inferred_high + ' inferred (high confidence), ' +

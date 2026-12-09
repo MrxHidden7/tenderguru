@@ -11,6 +11,10 @@ from lxml import etree, html
 from . import classify, worktype
 from .catalog import SOURCE, connect, initialize
 
+# An award notice reports who won, not an invitation to bid. Titles that also invite offers stay tender notices.
+AWARD_NOTICE = re.compile(r'\bwork\s*orders?\b|\btender\s+results?\b|\bresults?\s+of\s+(?:the\s+)?(?:e-?)?tenders?\b|\baward\s+of\s+(?:contract|work)\b|\bnotice\s+of\s+award\b|\bacceptance\s+of\s+(?:the\s+)?(?:e-?)?tender\b|\bletter\s+of\s+acceptance\b', re.I)
+INVITATION = re.compile(r'\binvit|\bnotice\s+inviting\b|\bexpression\s+of\s+interest\b|\be-?\s?tender\s+notice\b|\bquotation\b', re.I)
+
 DOCUMENT_ID = re.compile(r'/(\d{10,25})\.pdf$', re.IGNORECASE)
 
 
@@ -56,7 +60,8 @@ def parse(contents, checked, *, district='Bankura', source=SOURCE):
                 raise ValueError('Invalid title or date range.')
             label = title.casefold()
             notice_type = ('Cancellation notice' if 'cancellation' in label else
-                           'Corrigendum' if 'corrigendum' in label else 'Tender notice')
+                           'Corrigendum' if 'corrigendum' in label else
+                           'Award notice' if AWARD_NOTICE.search(title) and not INVITATION.search(title) else 'Tender notice')
             rows.append(dict(id=document_id, title=title, reference=reference, opens=opens.isoformat(),
                              closes=closes.isoformat(), department='Unclassified', district=district,
                              document=url, documents=documents, notice_type=notice_type, source=source, checked=checked.isoformat()))

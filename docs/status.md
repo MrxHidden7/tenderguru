@@ -221,3 +221,23 @@ Most district notices say nothing about the work (about 63% had no work type aft
 - Quotes prove the text exists on the page, not that the model understood it; the label is still the model's judgement. Medium-sized batches should be spot-checked.
 - Cost: the worst case is about $0.04 a document on the default model (about $5 for 140 documents); typical use should be lower but has not been measured on real documents.
 - Department and work type only. Payment terms, eligibility and risks are still the existing per-tender analysis, run on demand.
+
+
+## Stage 11 — Award sources
+
+The contractor and "previous winners" features need contract awards. This stage looked for real sources and built what could be built honestly.
+
+### What I found (checked on 2026-12-10)
+- The 18 district sites publish only tenders, announcements and recruitment. Across all 220 live notices, 2 are award notices (both "Work Order", Murshidabad), under 1%. Both PDFs are scanned images with no text layer, so their text cannot be read without OCR.
+- The West Bengal e-procurement portal's result pages need a live session (a direct request returns "Unauthorised Access") and, in use, a captcha. I did not try to get around that and no connector was built. The central portals (CPPP, GeM) were not integrated: they are session- and captcha-gated or not an open results feed, and I did not verify a usable open feed for them.
+- So there is no open, automatic award feed for West Bengal that I could verify. Awards currently come from the 5 seeded records, the JSON import and, from this stage, notices recorded by an operator.
+
+### Done
+- Award notices are now recognised ("Work Order", "Tender Result", "Result of e-Tender", "Award of Contract", "Acceptance of Tender", "Letter of Acceptance"). A title that also invites offers ("invites e-tender ... on work order basis", "Notice Inviting ...") stays a tender notice. Before this, a work order showed up as an open tender. Award notices now have their own status and filter, are left out of deadline alerts and are not sent for document reading.
+- Admin > Award notices lists them with the official PDF. An operator reads the PDF and records the contractor, amount (optional), order date (optional), department and work category. The award is stored with the notice PDF as its source, so every record can be checked. The department and category come from the registries, so awards now share the tender categories. Recording again updates, a mistaken one can be removed (notice-created awards only), and both are audited. Awards feed the awards directory, contractor profiles and the chatbot as before.
+- 12 new tests (225 total); the card was checked in a browser.
+
+### Limits
+- Manual: nothing here finds winners automatically. With under 1% of district notices being award notices, volume is low and each needs a person to read the PDF.
+- Scanned notices could be read by Claude's PDF/vision input (no OCR service needed), but that is not built, and a model-read name or amount from a scan cannot be quote-checked, so a human would still need to confirm it.
+- Real award data at scale needs a licensed or official bulk source (for example a data-sharing arrangement with the state e-procurement system) or permission to automate its results pages. That is a decision for the owner, not something to scrape around.

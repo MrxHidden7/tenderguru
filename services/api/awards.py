@@ -63,3 +63,17 @@ def find_awards(q='', district='', department='', category='', limit=100):
         if all(term in searchable for term in terms):
             matches.append(row)
     return sorted(matches, key=lambda row: (row['awarded'] or '', row['id']), reverse=True)[:limit]
+
+
+# ---------------------------------------------------------------- awards recorded from official award notices
+
+NOTICE_PREFIX = 'notice-'
+
+
+def award_from_notice(tender, contractor, department, category, amount=None, awarded=None):
+    """Build an Award whose source is the official award notice itself. The operator supplies what the notice says."""
+    if tender.get('notice_type') != 'Award notice':
+        raise ValueError('Only an official award notice can be recorded as an award.')
+    return Award(id=NOTICE_PREFIX + tender['id'], contractor=contractor, title=tender['title'][:240],
+                 reference=(tender.get('reference') or tender['title'])[:240], district=tender['district'], department=department,
+                 category=category, awarded=awarded, amount=amount, source=tender['document'])

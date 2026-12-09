@@ -59,7 +59,7 @@ def decorate(row):
     current = today()
     row['status'] = ('Upcoming' if current < date.fromisoformat(row['opens']) else
                      'Closed' if current > date.fromisoformat(row['closes']) else 'Open')
-    if row.get('notice_type') in {'Cancellation notice', 'Corrigendum'}:
+    if row.get('notice_type') in {'Cancellation notice', 'Corrigendum', 'Award notice'}:
         row['status'] = row['notice_type']
     row['budget'] = budget(row.get('official'), row.get('emd'), row.get('emd_percentage'), row.get('emd_kind', 'unknown'))
     row['work_types'] = [found['name'] for found in (category_by_slug(slug) for slug in row.get('categories', [])) if found]

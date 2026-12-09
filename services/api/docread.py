@@ -141,7 +141,7 @@ def candidates(db, limit=None):
     found = []
     for tender_id, data in db.execute('SELECT id,data FROM tenders'):
         row = json.loads(data)
-        if tender_id in done or row.get('closes', '') < current or row.get('notice_type') in ('Cancellation notice',):
+        if tender_id in done or row.get('closes', '') < current or row.get('notice_type') in ('Cancellation notice', 'Award notice'):
             continue
         if row.get('category') not in (None, '', 'Unclassified') and row.get('department') not in (None, '', 'Unclassified'):
             continue
