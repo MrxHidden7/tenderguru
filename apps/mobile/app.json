@@ -1,0 +1,9 @@
+{
+  "expo": {
+    "name": "TenderGuru",
+    "slug": "tenderguru",
+    "version": "0.2.0",
+    "ios": {"bundleIdentifier": "in.tenderguru.mobile"},
+    "android": {"package": "in.tenderguru.mobile"}
+  }
+}
