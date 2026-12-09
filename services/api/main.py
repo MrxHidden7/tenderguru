@@ -1,4 +1,4 @@
-﻿import csv
+import csv
 import functools
 import hashlib
 import hmac
@@ -136,12 +136,12 @@ def with_social_tags(html, tender, base):
     """Insert tender-specific title, description, canonical and Open Graph tags."""
     esc = lambda value: html_escape(str(value), quote=True)
     url = base + '/tenders/' + tender['id']
-    title = f"{tender['title']} Â· {tender['reference']}"
+    title = f"{tender['title']} · {tender['reference']}"
     parts = [tender['district'], tender['department'], tender['budget']['label'] +
              (' ' + tender['budget']['display'] if tender['budget'].get('display') else ''),
              'Closes ' + short_date(tender['closes']), 'Status ' + tender['status']]
-    description = ' Â· '.join(parts)
-    tags = (f'<title>{esc(title)} Â· TenderGuru</title>'
+    description = ' · '.join(parts)
+    tags = (f'<title>{esc(title)} · TenderGuru</title>'
             f'<meta name="description" content="{esc(description)}">'
             f'<link rel="canonical" href="{esc(url)}">'
             f'<meta property="og:type" content="article"><meta property="og:site_name" content="TenderGuru">'
@@ -323,7 +323,7 @@ def tenders_csv(request: Request, q: str = '', district: str = '', department: s
             row['reference'], row['title'], row['department'], row['district'], row['status'], row['opens'], row['closes'],
             row['budget']['label'], row['budget']['amount'], row.get('emd'), '; '.join(names),
             row.get('document'), f"{base}/tenders/{row['id']}")])
-    return Response('ï»¿' + out.getvalue(), media_type='text/csv; charset=utf-8',
+    return Response('\ufeff' + out.getvalue(), media_type='text/csv; charset=utf-8',
                     headers={'Content-Disposition': f'attachment; filename="tenderguru-{today().isoformat()}.csv"'})
 
 
