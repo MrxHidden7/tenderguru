@@ -51,6 +51,8 @@ def initialize():
         CREATE TABLE IF NOT EXISTS ai_usage (user_id INTEGER REFERENCES users(id), day TEXT, calls INTEGER, PRIMARY KEY(user_id, day));
         CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, password TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS sessions (digest TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), expires INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS company_profiles (user_id INTEGER PRIMARY KEY REFERENCES users(id), name TEXT NOT NULL, district TEXT NOT NULL, trades TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS bids (user_id INTEGER REFERENCES users(id), tender_id TEXT REFERENCES tenders(id), stage TEXT NOT NULL, PRIMARY KEY(user_id,tender_id));
         CREATE TABLE IF NOT EXISTS saved (user_id INTEGER REFERENCES users(id), tender_id TEXT REFERENCES tenders(id), PRIMARY KEY(user_id,tender_id));
         """)
         db.executemany('INSERT OR IGNORE INTO tenders VALUES (?,?)',

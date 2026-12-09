@@ -80,6 +80,7 @@ async def security_headers(request, call_next):
     return response
 
 
+@app.get('/workspace')
 @app.get('/awards')
 @app.get('/assistant')
 @app.get('/admin')
@@ -348,3 +349,42 @@ def calendar_file(tender_id: str):
     ]
     return Response('\r\n'.join(lines), media_type='text/calendar',
                     headers={'Content-Disposition': 'attachment; filename="tender-deadline.ics"'})
+
+
+class CompanyProfile(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=180)]
+    district: str = Field(default='', max_length=100)
+    trades: str = Field(default='', max_length=500)
+
+
+@app.get('/api/workspace')
+def workspace(request: Request):
+    uid = current_user(request)[0]
+    with connect() as db:
+        profile = db.execute('SELECT name,district,trades FROM company_profiles WHERE user_id=?', (uid,)).fetchone()
+        bids = db.execute('SELECT t.data,b.stage FROM bids b JOIN tenders t ON t.id=b.tender_id WHERE b.user_id=? ORDER BY b.tender_id', (uid,)).fetchall()
+    return {'profile': dict(zip(('name','district','trades'), profile)) if profile else {},
+            'bids': [dict(tender=decorate(json.loads(data)), stage=stage) for data,stage in bids]}
+
+
+@app.put('/api/workspace/profile')
+def update_profile(request: Request, body: CompanyProfile):
+    uid = current_user(request)[0]
+    with connect() as db:
+        db.execute('INSERT INTO company_profiles VALUES (?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET name=excluded.name,district=excluded.district,trades=excluded.trades',
+                   (uid,body.name,body.district,body.trades))
+    return body
+
+
+class BidStage(BaseModel):
+    stage: Literal['Considering','Preparing','Submitted','Won','Lost']
+
+
+@app.put('/api/workspace/bids/{tender_id}')
+def set_stage(request: Request, tender_id: str, body: BidStage):
+    uid = current_user(request)[0]
+    tender(tender_id)
+    with connect() as db:
+        db.execute('INSERT INTO bids VALUES (?,?,?) ON CONFLICT(user_id,tender_id) DO UPDATE SET stage=excluded.stage',
+                   (uid,tender_id,body.stage))
+    return body
