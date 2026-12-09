@@ -33,6 +33,25 @@ Parameters:
     Type: String
     Default: t3.small
     AllowedValues: [t3.small, t3.medium, t3.large]
+  ClaudeSecretArn:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^arn:aws[a-z-]*:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:[A-Za-z0-9/_+=.@-]+$'
+    Description: >-
+      Full ARN of the Secrets Manager secret holding the Anthropic API key, in the same region as this stack.
+      The secret may be the plain key or JSON with an ANTHROPIC_API_KEY field. Leave empty to run without AI.
+      If the secret uses a customer-managed KMS key, also allow this instance role to use that key.
+  ClaudeModel:
+    Type: String
+    Default: claude-opus-5-5
+    AllowedPattern: '[a-z0-9.-]{3,60}'
+  AiDailyUsdLimit:
+    Type: String
+    Default: '5'
+    AllowedPattern: '[0-9]{1,6}([.][0-9]{1,2})?'
+    Description: Initial daily Claude spending cap in USD. Operators can change it later in the app.
+Conditions:
+  HasClaudeSecret: !Not [!Equals [!Ref ClaudeSecretArn, '']]
 Resources:
   LoadBalancerSecurityGroup:
     Type: AWS::EC2::SecurityGroup
@@ -71,6 +90,16 @@ Resources:
               - Effect: Allow
                 Action: s3:GetObject
                 Resource: !Sub arn:${AWS::Partition}:s3:::${ArtifactBucket}/${ArtifactKey}
+        - !If
+          - HasClaudeSecret
+          - PolicyName: ReadClaudeApiKey
+            PolicyDocument:
+              Version: '2012-10-17'
+              Statement:
+                - Effect: Allow
+                  Action: secretsmanager:GetSecretValue
+                  Resource: !Ref ClaudeSecretArn
+          - !Ref AWS::NoValue
   InstanceProfile:
     Type: AWS::IAM::InstanceProfile
     Properties:
@@ -107,7 +136,17 @@ Resources:
           docker build -t tenderguru:release .
           docker volume create tenderguru-data
           install -m 0600 /dev/null /opt/tenderguru/service.env
-          printf '%s\n' 'TENDERGURU_ORIGIN=https://${Domain}' 'TENDERGURU_SECURE_COOKIE=1' > /opt/tenderguru/service.env
+          printf '%s\n' 'TENDERGURU_ORIGIN=https://${Domain}' 'TENDERGURU_SECURE_COOKIE=1' \
+            'TENDERGURU_CLAUDE_MODEL=${ClaudeModel}' 'TENDERGURU_AI_DAILY_USD=${AiDailyUsdLimit}' > /opt/tenderguru/service.env
+          if [ -n '${ClaudeSecretArn}' ]; then
+            # The key goes straight from Secrets Manager into the 0600 env file: never echoed, never on a command line.
+            if aws secretsmanager get-secret-value --region '${AWS::Region}' --secret-id '${ClaudeSecretArn}' \
+                 --query SecretString --output text | python3 -c 'import json,sys; raw=sys.stdin.read().strip(); v=json.loads(raw).get("ANTHROPIC_API_KEY","") if raw.startswith("{") else raw; sys.exit(1) if (not v or "\n" in v) else print("ANTHROPIC_API_KEY=" + v)' >> /opt/tenderguru/service.env; then
+              echo 'Claude API key loaded from Secrets Manager.'
+            else
+              echo 'WARNING: Claude API key could not be loaded; AI features stay off.' >&2
+            fi
+          fi
           docker run -d --name tenderguru --restart unless-stopped -p 8000:8000 \
             --env-file /opt/tenderguru/service.env -v tenderguru-data:/data tenderguru:release
           if [ '${EnableDistrictSync}' = 'true' ]; then

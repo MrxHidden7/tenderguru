@@ -106,3 +106,18 @@ Not done: contractor comparison page, drag-and-drop Kanban, team assignments and
 - Contacts are business emails and websites only; no phone numbers are held, so none can be given.
 - The old `/api/assistant` endpoint still exists with its own quota and is no longer used by the web UI.
 - Grounding checks emails, phones, links and citation numbers; it cannot verify every sentence of prose. Answers still need the evidence panel.
+
+
+## Stage 6 (in progress) — Claude key from AWS Secrets Manager
+
+### Done
+- `infrastructure/aws.yml` has three new parameters: `ClaudeSecretArn` (full ARN, same region; empty = no AI), `ClaudeModel` (default `claude-opus-5-5`) and `AiDailyUsdLimit` (default 5).
+- When `ClaudeSecretArn` is set, the instance role gets `secretsmanager:GetSecretValue` on that one secret only, and first boot copies the key from Secrets Manager into the 0600 `service.env` as `ANTHROPIC_API_KEY`. The key is never put in the template, a command line or logs. The secret can be the plain key or JSON with an `ANTHROPIC_API_KEY` field. If it cannot be loaded, boot continues with AI off and a warning (no secret content) in the cloud-init log.
+- Template passes `cfn-lint 1.62.0 -r ap-south-1`. The key-parsing snippet was tested locally with fake values only. It has NOT been deployed or tested against a real secret.
+- Fixed the CI browser smoke test broken by the Stage 5 chat page.
+
+### Important for existing deployments
+EC2 user data runs only on an instance's first boot. Updating a running stack with these parameters will not change the key on the existing instance, and forcing a replacement creates a new instance with a new root volume (the app's SQLite data lives in a Docker volume on it), so snapshot first. To add the key to a running instance without replacing it, use Session Manager to write `ANTHROPIC_API_KEY` into `/opt/tenderguru/service.env`, add `TENDERGURU_CLAUDE_MODEL`, then `docker restart tenderguru`. If the secret uses a customer-managed KMS key, the instance role also needs `kms:Decrypt` on it.
+
+### Not done
+- Nothing else from Stage 6 has been started. The in-app AWS key management in checklist section 22 (replace, live verify, rotation, fallback key, masked display) is not built; the key is read once from the environment.
