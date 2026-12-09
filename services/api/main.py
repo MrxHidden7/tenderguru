@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta, timezone
 from contextlib import asynccontextmanager
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi import FastAPI, HTTPException, Path, Query, Request, Response
 import re
 from html import escape as html_escape
 from fastapi.responses import FileResponse, HTMLResponse
@@ -23,9 +23,9 @@ from .assistant import ask_claude, scoped_records
 from .awards import Award, find_awards
 from .import_bankura import parse, store_rows
 from .budget import budget as compute_budget
-from . import ai, aiadmin, chat, contractors, pipeline
+from . import ai, aiadmin, chat, classify, contractors, pipeline
 from .sharing import FORMATS, MAX_BULK, PUBLIC_FIELDS, bulk_text, channels, share_text, short_date
-from .registry import (CATEGORIES, DISTRICT_REGISTRY, HIERARCHY, SOURCES, coverage_summary, resolve_district)
+from .registry import (CATEGORIES, DEPARTMENT_NAMES, DISTRICT_REGISTRY, HIERARCHY, SOURCES, coverage_summary, resolve_district)
 from .catalog import ROOT, DISTRICTS, DEPARTMENTS, SOURCE, connect, decorate, initialize, today
 
 
@@ -930,6 +930,56 @@ def admin_ai_usage(request: Request, group: Literal['model', 'feature', 'user', 
                    month: Annotated[str, StringConstraints(pattern=r'^\d{4}-\d{2}$')] | None = None):
     operator(request)
     return aiadmin.usage_report(group, month)
+
+
+class DepartmentBody(BaseModel):
+    department: Annotated[str, StringConstraints(min_length=2, max_length=150)]
+
+
+@app.get('/api/admin/classification')
+def admin_classification(request: Request, limit: Annotated[int, Query(ge=1, le=200)] = 50):
+    """Counts by how each tender got its department, plus the unclassified tenders an operator should label."""
+    operator(request)
+    with connect() as db:
+        summary = classify.summary(db)
+        review = []
+        for (data,) in db.execute('SELECT data FROM tenders ORDER BY id'):
+            row = json.loads(data)
+            if row.get('department') in (None, '', 'Unclassified'):
+                review.append({'id': row['id'], 'title': row['title'], 'district': row['district'], 'closes': row['closes'],
+                               'description': (row.get('reference') or '')[:300], 'candidates': classify.candidates(row)})
+                if len(review) >= limit:
+                    break
+    return {'summary': summary, 'rules_version': classify.VERSION, 'departments': DEPARTMENT_NAMES, 'review': review}
+
+
+@app.post('/api/admin/classification/rerun')
+def admin_classification_rerun(request: Request):
+    uid = operator(request)[0]
+    with connect() as db:
+        result = classify.reclassify_all(db)
+        aiadmin.audit(db, uid, 'classification_rerun', result)
+    return result
+
+
+@app.put('/api/admin/tenders/{tender_id}/department')
+def admin_set_department(tender_id: Annotated[str, Path(max_length=80)], body: DepartmentBody, request: Request):
+    """An operator's choice is final: the rules never overwrite it."""
+    uid = operator(request)[0]
+    if body.department not in DEPARTMENT_NAMES:
+        raise HTTPException(422, 'Choose one of the registered departments.')
+    with connect() as db:
+        db.execute('BEGIN IMMEDIATE')
+        found = db.execute('SELECT data FROM tenders WHERE id=?', (tender_id,)).fetchone()
+        if not found:
+            raise HTTPException(404, 'Tender not found.')
+        row = json.loads(found[0])
+        before = row.get('department')
+        row['department'] = body.department
+        row['department_basis'] = {'method': 'operator', 'by': uid, 'at': ai.now()}
+        db.execute('UPDATE tenders SET data=? WHERE id=?', (json.dumps(row), tender_id))
+        aiadmin.audit(db, uid, 'department_set', {'tender': tender_id, 'from': before, 'to': body.department})
+    return {'id': tender_id, 'department': body.department, 'department_basis': row['department_basis']}
 
 
 @app.get('/api/admin/audit')

@@ -120,7 +120,7 @@ class SyncTests(unittest.TestCase):
                 mock.patch.object(district_sources, 'build_opener', return_value=opener), \
                 mock.patch('sys.argv', ['x', '--district', 'Birbhum']), mock.patch('builtins.print') as shown:
             self.assertEqual(district_sources.main(), 1)  # non-zero exit tells the scheduler something failed
-        self.assertIn('RuntimeError: unexpected', shown.call_args.args[0])
+        self.assertIn('RuntimeError: unexpected', shown.call_args_list[0].args[0])
         self.assertEqual(self.last_run()[2][:12], 'RuntimeError')
         with mock.patch.object(district_sources, 'build_opener', return_value=opener), \
                 mock.patch('sys.argv', ['x']), mock.patch('builtins.print'):

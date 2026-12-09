@@ -9,6 +9,7 @@ from urllib.error import URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .catalog import connect, initialize, today
+from .classify import reclassify_all
 from .import_bankura import NoRows, parse, store_rows
 from .registry import SOURCES as REGISTRY
 
@@ -92,7 +93,10 @@ def main():
     args = cli.parse_args()
     initialize()
     results = [sync(district) for district in ([args.district] if args.district else SOURCES)]
+    with connect() as db:  # also applies improved rules to notices that have dropped off the district pages
+        classification = reclassify_all(db)
     print(json.dumps(results, indent=2))
+    print(json.dumps({'classification': classification}))
     return int(any(item['error'] for item in results))
 
 

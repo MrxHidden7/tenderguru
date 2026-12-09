@@ -164,3 +164,22 @@ Checked against the real district websites from a developer machine on 2026-12-1
 - Department is "Unclassified" for every district notice; the district sites do not publish it. Tender value, EMD and eligibility are only known after document analysis.
 - Awards (winners) still come only from the 5 seeded records; district listings carry tender notices, not results. Contractor intelligence and the 10-PWD-contractor questions stay limited until award data is loaded.
 - Notices are never marked closed or removed when they disappear from a district page.
+
+
+## Stage 8 — Department classification
+
+District listings do not publish a department, so every live notice was "Unclassified". The department is now inferred from the notice wording, with the reason recorded.
+
+### Done
+- `services/api/classify.py`: rules in two evidence levels. The issuing office named in the notice (Gram Panchayat, Zilla Parishad, BDO, CMOH, Divisional Forest Officer, and similar) gives high confidence. A scheme, institution or asset that belongs to one department (NVBDCP, hospital, horticulture station, and similar) gives medium. Wording that only hints at a department is ignored. The title and the description are both searched, because the description usually names the issuing office.
+- Equal evidence for two departments assigns nothing (a wrong department silently hides a tender from people who filter by it). District Magistrate offices are left unclassified on purpose: they buy for many departments.
+- Every inferred department stores the matched phrase, confidence and rules version (`department_basis`), shown on the tender page ("inferred from ..."). The share message leaves out an unclassified department.
+- A department set by the source or an operator is never overwritten. New notices are classified on import; the sync job re-runs the rules over all stored notices, so improved rules also fix older ones. Also `python -m services.api.classify`.
+- Admin page: summary of how departments were set, the list of unclassified notices with any conflicting evidence, a department picker (operator choice is final and audited), and a re-run button.
+- On the 220 live notices fetched on 2026-12-10 (7 seeded plus 213 district notices): 157 high confidence, 28 medium, 28 left unclassified. 17 new tests (174 total).
+
+### Limits
+- Rules, not a model. Accuracy was checked by reading the assignments and the descriptions behind the doubtful ones, not against an independent labelled set. Medium-confidence results are the likeliest to be wrong.
+- Rules cover issuers seen in 18 districts' current notices. New wording (other spellings, new scheme names) will land in "unclassified" until a rule is added; that is the intended failure mode.
+- The 54-department list is an initial registry and is not yet reconciled with wb.gov.in. Department is the issuing department, not the work type: work categories (road, drainage, supply) are not classified yet.
+- Notices on the national portals are not collected, so they have no department either.

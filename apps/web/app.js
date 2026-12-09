@@ -59,11 +59,16 @@ function money(tender) {
   return budget.amount ? budget.label + ' · ' + formatter.format(budget.amount) : budget.label;
 }
 // Mirrors services/api/sharing.py (quick format). Unavailable fields are omitted.
+function departmentText(tender) {
+  const basis = tender.department_basis;
+  if (!basis || basis.method === 'operator') return tender.department;
+  return tender.department + ' (inferred from \u201c' + basis.matched + '\u201d' + (basis.confidence === 'medium' ? ', medium confidence' : '') + ')';
+}
 function shareMessage(tender, url) {
   const budget = tender.budget;
   const amount = budget.amount ? formatter.format(budget.amount).replace(/\.00$/, '') +
     (budget.label === 'Estimated Budget' ? ' (Estimated from EMD; actual value may differ)' : ' (Official)') : '';
-  const rows = [['Tender', tender.title], ['Department', tender.department], ['District', tender.district],
+  const rows = [['Tender', tender.title], ['Department', tender.department === 'Unclassified' ? '' : departmentText(tender)], ['District', tender.district],
     ['Reference', tender.reference], ['Budget', amount], ['Closing Date', dateText(tender.closes)]];
   return ['TENDERGURU | TENDER OPPORTUNITY', ...rows.filter(([, value]) => value).map(([name, value]) => name + ': ' + value),
     'View Complete Tender:', url, 'Shared via TenderGuru'].join('\n');
@@ -175,7 +180,7 @@ function record(tender, detail = false) {
   if (detail) title.textContent = tender.title;
   else title.append(link(tender.title, '/tenders/' + tender.id));
   const fields = node('div', null, 'fields');
-  fields.append(node('p', tender.district + ' · ' + tender.department, 'meta'),
+  fields.append(node('p', tender.district + ' · ' + departmentText(tender), 'meta'),
                 node('p', 'Reference ' + tender.reference, 'meta'),
                 node('p', 'Listing closes ' + dateText(tender.closes), 'meta'));
   const financial = node('strong', money(tender));
@@ -565,6 +570,7 @@ async function loadAdmin(message = '') {
       node('li', new Date(row.imported_at).toLocaleString('en-IN') + ' · ' + row.kind + ' · ' + row.records)) :
       [node('li', 'No operator imports yet.')]));
     await loadAdminAI();
+    await loadClassification();
   } catch(error) {
     if (version === loadVersion) el('admin-status').textContent = error.message;
   }
@@ -647,7 +653,32 @@ el('ai-test').onclick = async () => {
     const result = await api('/admin/ai/test', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({model: el('ai-model').value})});
     el('ai-test-result').textContent = result.results.map(r => r.source + ': ' + (r.ok ? 'working (' + r.milliseconds + ' ms)' : 'failed - ' + r.error)).join(' · ');
     await loadAdminAI();
+    await loadClassification();
   } catch(error) { el('ai-test-result').textContent = error.message; }
+};
+async function loadClassification() {
+  const data = await api('/admin/classification');
+  const c = data.summary;
+  el('classification-summary').textContent = c.total + ' tenders: ' + c.source_or_operator + ' set by source or operator, ' +
+    c.inferred_high + ' inferred (high confidence), ' + c.inferred_medium + ' inferred (medium), ' + c.unclassified + ' unclassified. Rules ' + data.rules_version + '.';
+  el('classification-review').replaceChildren(...(data.review.length ? data.review.map(item => {
+    const li = node('li');
+    const select = node('select');
+    select.setAttribute('aria-label', 'Department for ' + item.title);
+    for (const name of ['Choose department…', ...data.departments]) { const option = node('option', name); option.value = name === 'Choose department…' ? '' : name; select.append(option); }
+    const hint = item.candidates.length ? 'Conflicting evidence: ' + item.candidates.map(x => x.department + ' (“' + x.matched + '”)').join(' vs ') : '';
+    const save = button('Save', async () => {
+      if (!select.value) { announce('Choose a department first.'); return; }
+      try { await api('/admin/tenders/' + encodeURIComponent(item.id) + '/department', {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({department: select.value})});
+        announce('Department saved.'); await loadClassification(); } catch(error) { announce(error.message); }
+    });
+    li.append(node('strong', item.district + ' · ' + item.title), node('p', item.description + (hint ? ' — ' + hint : ''), 'meta'), select, save);
+    return li;
+  }) : [node('li', 'Every tender has a department.')]));
+}
+el('classification-rerun').onclick = async () => {
+  try { const r = await api('/admin/classification/rerun', {method: 'POST'}); announce('Rules re-run: ' + r.changed + ' tenders changed.'); await loadClassification(); }
+  catch(error) { announce(error.message); }
 };
 el('awards-form').onsubmit = event => { event.preventDefault(); loadAwards(); };
 const assistantTender = new URLSearchParams(location.search).get('tender');
