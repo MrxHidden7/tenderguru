@@ -1,1 +1,26 @@
-# TenderGuru status
+# Initial build status (superseded by upgrade-status.md)
+
+| Specification area | Result | Evidence |
+|---|---|---|
+| FR-001 Authentication | Local signup, login, logout, hashed passwords, expiring sessions. Cognito, verification and recovery pending. | API test exercises signup, logout and login. |
+| FR-007 to FR-010 Search | District, department, status, keywords and sorting. Advanced financial and semantic search pending. | API filter tests. |
+| FR-011 EMD estimation | Official value takes priority. Default 2% assumption, explicit percentage, and EMD exclusions handled with Decimal. Snapshot financial fields remain unverified. | Budget tests. |
+| FR-022, FR-024, FR-025, FR-074 and FR-075 | Official PDF links, WhatsApp message links, copy link, saved tenders and stable notice routes. PDF downloads use the source host. | API tests check document URLs and per-account saved state. |
+| FR-044 and FR-045 | Department names supplied by the specification and manually imported Bankura listing captures. Dynamic source discovery and reconciliation pending. | Parser fixture tests and official snapshot. |
+| FR-083, FR-084, FR-085, FR-088 | Responsive web UI, light and dark mode, labeled controls. Formal accessibility, visual review and regression acceptance pending. | JS syntax check. |
+| FR-089 | All implemented public features are free. | No billing code, schema or configuration. |
+
+## Unimplemented and unverified
+
+The production specification remains incomplete. Pending work includes native Android and iOS, Super Admin, statewide scheduled connectors and historical archive coverage, tender awards and previous winners, contractor contacts and provenance, Claude chatbot and document analysis, alerts, team bid management, advanced sharing, full document vault, PostgreSQL/OpenSearch, AWS Terraform and deployment, CI/CD, independent security review, performance/load testing, backup recovery, and remaining acceptance tests.
+
+Bankura's official page was accessible through the public web retrieval tool. A direct request from the execution environment timed out. The snapshot is a dated manual capture of selected records. The import adapter was tested using an HTML fixture. Live source polling was not validated. AWS access, source verification and Claude credentials would be needed for their respective live acceptance checks.
+
+The implementation uses FastAPI with SQLite and a dependency-free JavaScript web UI for the local build. This differs from the target Next.js and PostgreSQL stack. The catalogue and user database are local to a running instance.
+
+## Executed checks
+
+- Four unittest cases passed for catalogue lookup and filtering, account and saved-list isolation, EMD arithmetic, and import validation.
+- The running service returned HTTP success for health, the web entry point, and a filtered search for Goalbari.
+- The web JavaScript passed the Node syntax check.
+- The browser smoke suite could not start. The system Chromium launcher had no executable, and the Playwright Chromium download returned HTTP 403. Browser interactions and viewport checks remain unverified.
