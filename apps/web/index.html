@@ -22,7 +22,7 @@
 <label>Department<select id="department" name="department"><option value="">All departments</option></select></label>
 <label>Work type<select id="category" name="category"><option value="">All work types</option></select></label>
 <label>Status<select name="status"><option value="">Any status</option><option>Open</option><option>Upcoming</option><option>Closed</option><option>Corrigendum</option><option>Cancellation notice</option><option>Award notice</option></select></label>
-<label>Sort by<select name="sort"><option value="closing">Closing date</option><option value="latest">Latest opening</option></select></label>
+<label>Sort by<select name="sort"><option value="closing">Closing date</option><option value="latest">Latest opening</option><option value="relevance">Best match for my search</option></select></label>
 <button type="submit" class="primary">Search</button></div>
 <details class="advanced"><summary>Budget and deadline filters</summary><div class="directory-filters">
 <label>Minimum budget (₹)<input name="budget_min" type="number" min="0" step=".01"></label>
@@ -37,6 +37,7 @@
 <label><input name="zero_emd" type="checkbox" value="true"> Zero EMD only</label>
 </div></details>
 </form>
+<div id="compare-bar" class="actions" hidden><span id="compare-count" role="status"></span><a id="compare-go" class="button primary" href="/compare">Compare these</a><button type="button" id="compare-clear">Clear selection</button></div>
 <div class="results-head"><h2 id="heading">Tender notices</h2><span id="count" role="status"></span><a id="export" class="button" href="/api/tenders.csv" download hidden>Download CSV</a></div>
 <p class="source">Official source links and capture dates appear on each notice.</p>
 <p id="notify-box" class="wrap" hidden><label><input type="checkbox" id="notify"> Remind me 3 days before saved or tracked tenders close</label> <span id="notify-note"></span> <button type="button" id="notify-verify" hidden>Send confirmation email</button></p>
@@ -55,6 +56,9 @@
 <label><input name="has_contact" type="checkbox" value="true"> Public business contact available</label>
 </div><button class="primary">Find contractors</button>
 </form><p id="contractor-count" role="status"></p><div id="contractor-results" class="results"></div>
+</section>
+<section id="compare-page" class="panel" hidden>
+<h2>Compare tenders</h2><p id="compare-status" role="status"></p><div id="compare-body"></div>
 </section>
 <section id="analytics-page" class="panel" hidden>
 <h2>Analytics</h2>

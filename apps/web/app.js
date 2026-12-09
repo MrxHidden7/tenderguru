@@ -9,12 +9,12 @@ let toastTimer;
 const formatter = new Intl.NumberFormat('en-IN', {style:'currency', currency:'INR', maximumFractionDigits:2});
 const dateFormat = new Intl.DateTimeFormat('en-IN', {day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
 const dateText = date => dateFormat.format(new Date(date + 'T00:00:00Z'));
-const activePage = {'/workspace':'workspace','/awards':'awards','/assistant':'assistant','/admin':'admin','/contractors':'contractors','/analytics':'analytics'}[window.location.pathname];
+const activePage = {'/workspace':'workspace','/awards':'awards','/assistant':'assistant','/admin':'admin','/contractors':'contractors','/analytics':'analytics','/compare':'compare'}[window.location.pathname];
 const contractorId = window.location.pathname.match(/^\/contractors\/([^/]+)$/)?.[1];
 if (contractorId) document.body.classList.add('inner-page');
 if (activePage) {
   document.body.classList.add('inner-page');
-  document.title = {workspace:'My workspace', awards:'Previous winners', assistant:'Ask TenderGuru', admin:'Source management', contractors:'Contractors', analytics:'Analytics'}[activePage] + ' · TenderGuru';
+  document.title = {workspace:'My workspace', awards:'Previous winners', assistant:'Ask TenderGuru', admin:'Source management', contractors:'Contractors', analytics:'Analytics', compare:'Compare tenders'}[activePage] + ' · TenderGuru';
 }
 const detailId = window.location.pathname.match(/^\/tenders\/([^/]+)$/)?.[1];
 if (detailId) document.body.classList.add('inner-page');
@@ -118,7 +118,15 @@ function controls(tender) {
     external.rel = 'noopener noreferrer';
   }
   whatsapp.setAttribute('aria-label', 'Share on WhatsApp: ' + tender.title);
-  actions.append(whatsapp, share, copyLink, copySummary, documentLink, save);
+  const compareToggle = button(compareIds().includes(tender.id) ? 'Remove from comparison' : 'Compare', () => {
+    const list = compareIds();
+    if (list.includes(tender.id)) setCompare(list.filter(id => id !== tender.id));
+    else if (list.length >= 4) { announce('You can compare up to 4 tenders. Remove one first.'); return; }
+    else setCompare([...list, tender.id]);
+    compareToggle.textContent = compareIds().includes(tender.id) ? 'Remove from comparison' : 'Compare';
+  });
+  compareToggle.setAttribute('aria-label', 'Compare: ' + tender.title);
+  actions.append(whatsapp, share, copyLink, copySummary, documentLink, compareToggle, save);
   return actions;
 }
 const levelText = {high: 'High', moderate: 'Moderate', low: 'Low'};
@@ -209,7 +217,7 @@ function record(tender, detail = false) {
     }
     article.append(attachments);
   }
-  if (detail) article.append(aiPanel(tender));
+  if (detail) article.append(aiPanel(tender), changesPanel(tender), similarPanel(tender));
   if (detail && account) article.append(teamSharePanel(tender), link('Attach a document to this tender', '/workspace?tender=' + encodeURIComponent(tender.id) + '#vault'));
   if (detail) article.append(link('Add deadline to calendar', '/api/calendar/' + tender.id), link('Ask about this notice', '/assistant?tender=' + tender.id), link(tender.district + ' District source listing', tender.source), node('p', 'Snapshot checked ' + dateText(tender.checked) + '. Confirm submission times and changes in the official notice.', 'meta'));
   return article;
@@ -223,6 +231,7 @@ async function load() {
     if (activePage === 'admin') await loadAdmin();
     if (activePage === 'contractors') await loadContractors();
     if (activePage === 'analytics') await loadAnalytics();
+    if (activePage === 'compare') await loadCompare();
     return;
   }
   if (contractorId) {
@@ -1069,6 +1078,82 @@ el('company-form').onsubmit = async event => {
   try { await api('/workspace/profile',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); announce('Company profile saved.'); }
   catch(error) { announce(error.message); }
 };
+
+// ---- comparison, similar tenders, change history ----
+function compareIds() {
+  try { const list = JSON.parse(localStorage.getItem('tg-compare') || '[]'); return Array.isArray(list) ? list.filter(id => typeof id === 'string').slice(0, 4) : []; }
+  catch { return []; }
+}
+function setCompare(list) {
+  try { localStorage.setItem('tg-compare', JSON.stringify(list)); } catch { /* storage blocked: the bar simply will not persist */ }
+  renderCompareBar();
+}
+function renderCompareBar() {
+  const list = compareIds();
+  el('compare-bar').hidden = !list.length || !!activePage || !!detailId;
+  el('compare-count').textContent = list.length + (list.length === 1 ? ' tender selected. Pick at least one more.' : ' tenders selected.');
+  el('compare-go').hidden = list.length < 2;
+  el('compare-go').href = '/compare?ids=' + encodeURIComponent(list.join(','));
+}
+el('compare-clear').onclick = () => { setCompare([]); document.querySelectorAll('.card .actions button[aria-label^="Compare:"]').forEach(b => { b.textContent = 'Compare'; }); };
+renderCompareBar();
+
+async function loadCompare() {
+  const wanted = new URLSearchParams(location.search).get('ids');
+  const ids = wanted ? wanted.split(',').filter(Boolean).slice(0, 4) : compareIds();
+  const status = el('compare-status'), body = el('compare-body');
+  body.replaceChildren();
+  if (ids.length < 2) { status.textContent = 'Choose at least two tenders with the Compare button on a tender, then open this page.'; return; }
+  try {
+    const data = await api('/compare?ids=' + encodeURIComponent(ids.join(',')));
+    status.textContent = 'Comparing ' + data.tenders.length + ' tenders. Values come straight from the district listings.';
+    const table = node('table', null, 'data-table');
+    table.append(node('caption', 'Tender comparison'));
+    const head = node('tr'), corner = node('th', 'Detail'); corner.scope = 'col'; head.append(corner);
+    for (const t of data.tenders) { const cell = node('th'); cell.scope = 'col'; cell.append(link(t.title, '/tenders/' + t.id)); head.append(cell); }
+    const thead = node('thead'); thead.append(head); table.append(thead);
+    const tbody = node('tbody');
+    for (const row of data.rows) {
+      const tr = node('tr'), label = node('th', row.label); label.scope = 'row'; tr.append(label);
+      for (const value of row.values) {
+        const cell = node('td');
+        if (row.label === 'Official notice') cell.append(link('Official PDF', value)); else cell.textContent = value;
+        tr.append(cell);
+      }
+      tbody.append(tr);
+    }
+    table.append(tbody);
+    const notes = node('ul');
+    for (const note of data.notes) notes.append(node('li', note.text));
+    body.append(table, node('h3', 'Worth noticing'), notes, node('p', 'Always confirm dates, fees and eligibility in the official notice.', 'meta'));
+  } catch(error) { status.textContent = error.message; }
+}
+function similarPanel(tender) {
+  const panel = node('div');
+  api('/tenders/' + encodeURIComponent(tender.id) + '/similar').then(found => {
+    if (!found.length) return;
+    const list = node('ul');
+    for (const item of found) list.append(opsItem(' · ' + item.tender.district + ' · closes ' + dateText(item.tender.closes) + ' (' + item.why.join(', ') + ')'));
+    found.forEach((item, index) => list.children[index].prepend(link(item.tender.title, '/tenders/' + item.tender.id)));
+    panel.append(node('h3', 'Similar tenders'), list);
+  }).catch(() => {});
+  return panel;
+}
+function changesPanel(tender) {
+  const panel = node('div');
+  api('/tenders/' + encodeURIComponent(tender.id) + '/changes').then(versions => {
+    if (!versions.length) return;
+    const labels = {title: 'Title', reference: 'Reference', opens: 'Published', closes: 'Closing date', document: 'Official document', documents: 'Attachments', emd: 'EMD', official: 'Official budget', notice_type: 'Notice type', department: 'Department', district: 'District'};
+    const list = node('ul');
+    for (const version of versions) {
+      const parts = Object.entries(version.changes).map(([key, change]) => (labels[key] || key) + ': ' + (change.was ?? 'none') + ' → ' + (change.now ?? 'none'));
+      list.append(node('li', 'Seen changed on ' + dateText(version.recorded_at.slice(0, 10)) + ' · ' + parts.join(' · ')));
+    }
+    panel.append(node('h3', 'Changes since TenderGuru first saw this notice'), list,
+      node('p', 'Shown when a later check of the district listing differed from the earlier one (for example a corrigendum moved a date). Confirm in the official notice.', 'meta'));
+  }).catch(() => {});
+  return panel;
+}
 
 // ---- teams, document vault, operator tools ----
 const sendJSON = (path, method, body) => api(path, {method, headers: body === undefined ? {} : {'Content-Type':'application/json'},

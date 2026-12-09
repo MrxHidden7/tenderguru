@@ -28,7 +28,7 @@ from .awards import Award, find_awards
 from .import_bankura import parse, store_rows
 from .budget import budget as compute_budget
 from . import registry
-from . import accounts, ai, aiadmin, analytics, chat, classify, contractors, docread, notifications, pipeline, ratelimit, worktype
+from . import insight, accounts, ai, aiadmin, analytics, chat, classify, contractors, docread, notifications, pipeline, ratelimit, worktype
 from .sharing import FORMATS, MAX_BULK, PUBLIC_FIELDS, bulk_text, channels, share_text, short_date
 from .registry import (CATEGORIES, DEPARTMENT_NAMES, DISTRICT_REGISTRY, HIERARCHY, SOURCES, coverage_summary, resolve_category, resolve_district)
 from .catalog import ROOT, DISTRICTS, DEPARTMENTS, SOURCE, connect, decorate, decorated_rows, initialize, today
@@ -103,6 +103,7 @@ async def security_headers(request, call_next):
 
 
 @app.get('/workspace')
+@app.get('/compare')
 @app.get('/analytics')
 @app.get('/awards')
 @app.get('/assistant')
@@ -212,7 +213,7 @@ def fast_json(function):
 @fast_json
 def tenders(request: Request, q: str = '', district: str = '', department: str = '', category: str = '',
             status: Literal['', 'Open', 'Upcoming', 'Closed', 'Cancellation notice', 'Corrigendum', 'Award notice'] = '', saved: bool = False,
-            sort: Literal['closing', 'latest'] = 'closing',
+            sort: Literal['closing', 'latest', 'relevance'] = 'closing',
             closes_from: date | None = None, closes_to: date | None = None,
             budget_min: Annotated[Decimal | None, Query(ge=0, le=10**15)] = None,
             budget_max: Annotated[Decimal | None, Query(ge=0, le=10**15)] = None,
@@ -277,6 +278,9 @@ def tenders(request: Request, q: str = '', district: str = '', department: str =
         searchable = ' '.join([row[key] for key in ('title', 'reference', 'department', 'district')] + [(row.get('work_summary') or {}).get('text', '')]).casefold()
         if all(term in searchable for term in terms):
             results.append(row)
+    if sort == 'relevance' and terms:
+        scores = insight.relevance(results, q)
+        return sorted(results, key=lambda row: (-scores.get(row['id'], 0), row['closes'], row['id']))
     key = 'opens' if sort == 'latest' else 'closes'
     return sorted(results, key=lambda row: (row[key], row['id']), reverse=sort == 'latest')
 
@@ -294,7 +298,7 @@ def csv_cell(value):
 @app.get('/api/tenders.csv')
 def tenders_csv(request: Request, q: str = '', district: str = '', department: str = '', category: str = '',
                 status: Literal['', 'Open', 'Upcoming', 'Closed', 'Cancellation notice', 'Corrigendum', 'Award notice'] = '',
-                saved: bool = False, sort: Literal['closing', 'latest'] = 'closing',
+                saved: bool = False, sort: Literal['closing', 'latest', 'relevance'] = 'closing',
                 closes_from: date | None = None, closes_to: date | None = None,
                 budget_min: Annotated[Decimal | None, Query(ge=0, le=10**15)] = None,
                 budget_max: Annotated[Decimal | None, Query(ge=0, le=10**15)] = None,
@@ -319,7 +323,7 @@ def tenders_csv(request: Request, q: str = '', district: str = '', department: s
             row['reference'], row['title'], row['department'], row['district'], row['status'], row['opens'], row['closes'],
             row['budget']['label'], row['budget']['amount'], row.get('emd'), '; '.join(names),
             row.get('document'), f"{base}/tenders/{row['id']}")])
-    return Response('﻿' + out.getvalue(), media_type='text/csv; charset=utf-8',
+    return Response('\ufeff' + out.getvalue(), media_type='text/csv; charset=utf-8',
                     headers={'Content-Disposition': f'attachment; filename="tenderguru-{today().isoformat()}.csv"'})
 
 
@@ -1603,3 +1607,25 @@ def admin_tender_versions(tender_id: Annotated[str, Path(max_length=80)], reques
     operator(request)
     with connect() as db:
         return manage.versions(db, tender_id)
+
+
+# ---- comparison, similar tenders, change history ----
+
+@app.get('/api/compare')
+def compare_tenders(ids: Annotated[str, Query(max_length=400)]):
+    wanted = list(dict.fromkeys(part.strip() for part in ids.split(',') if part.strip()))
+    if not 2 <= len(wanted) <= 4:
+        raise HTTPException(422, 'Choose between 2 and 4 tenders to compare.')
+    return insight.compare([tender(tender_id) for tender_id in wanted], today())
+
+
+@app.get('/api/tenders/{tender_id}/similar')
+def similar_tenders(tender_id: Annotated[str, Path(max_length=80)]):
+    return insight.similar(tender(tender_id), decorated_rows(), today())
+
+
+@app.get('/api/tenders/{tender_id}/changes')
+def tender_changes(tender_id: Annotated[str, Path(max_length=80)]):
+    tender(tender_id)
+    with connect() as db:
+        return insight.public_changes(db, tender_id)
