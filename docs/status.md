@@ -183,3 +183,20 @@ District listings do not publish a department, so every live notice was "Unclass
 - Rules cover issuers seen in 18 districts' current notices. New wording (other spellings, new scheme names) will land in "unclassified" until a rule is added; that is the intended failure mode.
 - The 54-department list is an initial registry and is not yet reconciled with wb.gov.in. Department is the issuing department, not the work type: work categories (road, drainage, supply) are not classified yet.
 - Notices on the national portals are not collected, so they have no department either.
+
+
+## Stage 9 — Work-type classification
+
+Tenders now carry a work type (road, drainage, medicines, vehicle hiring ...) from the 38 registered categories, inferred from the notice text.
+
+### Done
+- `services/api/worktype.py`: rules with two evidence levels. WORK is the thing being built, bought or hired ("construction of road", "supply of medicine"): high confidence. HINT is a related mention or a generic "supply of": medium. A notice can have several work types, so all matching categories are kept with a primary one (evidence level, then specific work before generic work). Subcategories (Concrete road, Road repair, Culvert, Street lighting ...) are added only when their category matched. Sales, leases and auctions are labelled "Other work categories" and never as the thing sold.
+- Every inferred label stores the matched phrase and rules version and is shown on the tender card ("inferred from ..."). An operator's choice is final and audited; the rules never overwrite it.
+- Search: work-type filter on the tenders page, `GET /api/tenders?category=` (name or slug, comma-separated) and the chatbot's tender search (`category`), whose results carry `work_types` and whose statistics note that counts are lower bounds. Admin page: work-type review list with a picker. The sync job re-runs the rules over all stored notices; so does "Re-run rules".
+- On the 220 live notices fetched on 2026-12-10: 60 high confidence, 21 medium, 139 without a work type. 15 new tests (189 total).
+
+### Limits
+- Most notices do not describe their work in the text (the details are in the PDF): about 63% of live notices have no work type. That is a limit of the source, not a missing rule, and counts by work type are lower bounds.
+- Reading the document with Claude would fill many of these gaps; that is not wired up yet (it needs a live API key to test, and costs money per notice).
+- Rules, not a model. Accuracy was checked by reading all 82 assigned notices and fixing 5 mistakes found that way, not against an independent labelled set. Medium-confidence labels, "vehicle hiring" for "supply of vehicle" and generic "goods supply" are the likeliest to be wrong.
+- The 38-category list is an initial registry. Awards still carry a free-text category that does not use it, so tender and award categories are not comparable yet.

@@ -64,6 +64,13 @@ function departmentText(tender) {
   if (!basis || basis.method === 'operator') return tender.department;
   return tender.department + ' (inferred from \u201c' + basis.matched + '\u201d' + (basis.confidence === 'medium' ? ', medium confidence' : '') + ')';
 }
+function workTypeText(tender) {
+  const basis = tender.category_basis;
+  const names = tender.work_types.join(', ');
+  if (!basis || basis.method === 'operator') return names;
+  const first = basis.items[0];
+  return names + ' (inferred from \u201c' + first.matched + '\u201d' + (first.confidence === 'medium' ? ', medium confidence' : '') + ')';
+}
 function shareMessage(tender, url) {
   const budget = tender.budget;
   const amount = budget.amount ? formatter.format(budget.amount).replace(/\.00$/, '') +
@@ -181,6 +188,7 @@ function record(tender, detail = false) {
   else title.append(link(tender.title, '/tenders/' + tender.id));
   const fields = node('div', null, 'fields');
   fields.append(node('p', tender.district + ' · ' + departmentText(tender), 'meta'),
+                ...(tender.work_types?.length ? [node('p', 'Work: ' + workTypeText(tender), 'meta')] : []),
                 node('p', 'Reference ' + tender.reference, 'meta'),
                 node('p', 'Listing closes ' + dateText(tender.closes), 'meta'));
   const financial = node('strong', money(tender));
@@ -504,7 +512,7 @@ el('stage-form').onsubmit = async event => {
 async function start() {
   const [metadata, session] = await Promise.allSettled([api('/metadata'), refreshAccount()]);
   if (metadata.status === 'fulfilled') {
-    for (const [id, key] of [['district','districts'],['department','departments'],['award-district','districts'],['award-department','departments'],['contractor-district','districts'],['contractor-department','departments']]) {
+    for (const [id, key] of [['district','districts'],['department','departments'],['category','categories'],['award-district','districts'],['award-department','departments'],['contractor-district','districts'],['contractor-department','departments']]) {
       for (const item of metadata.value[key]) el(id).add(new Option(item, item));
     }
   }
@@ -571,6 +579,7 @@ async function loadAdmin(message = '') {
       [node('li', 'No operator imports yet.')]));
     await loadAdminAI();
     await loadClassification();
+    await loadWorkTypes();
   } catch(error) {
     if (version === loadVersion) el('admin-status').textContent = error.message;
   }
@@ -654,6 +663,7 @@ el('ai-test').onclick = async () => {
     el('ai-test-result').textContent = result.results.map(r => r.source + ': ' + (r.ok ? 'working (' + r.milliseconds + ' ms)' : 'failed - ' + r.error)).join(' · ');
     await loadAdminAI();
     await loadClassification();
+    await loadWorkTypes();
   } catch(error) { el('ai-test-result').textContent = error.message; }
 };
 async function loadClassification() {
@@ -680,6 +690,25 @@ el('classification-rerun').onclick = async () => {
   try { const r = await api('/admin/classification/rerun', {method: 'POST'}); announce('Rules re-run: ' + r.changed + ' tenders changed.'); await loadClassification(); }
   catch(error) { announce(error.message); }
 };
+async function loadWorkTypes() {
+  const data = await api('/admin/work-types?limit=25');
+  const c = data.summary;
+  el('work-types-summary').textContent = c.total + ' tenders: ' + c.operator + ' set by an operator, ' + c.inferred_high + ' inferred (high confidence), ' +
+    c.inferred_medium + ' inferred (medium), ' + c.unclassified + ' with no work type (many notices do not say; the documents do). Rules ' + data.rules_version + '. Showing the first ' + data.review.length + '.';
+  el('work-types-review').replaceChildren(...(data.review.length ? data.review.map(item => {
+    const li = node('li');
+    const select = node('select');
+    select.setAttribute('aria-label', 'Work type for ' + item.title);
+    for (const row of [{slug: '', name: 'Choose work type…'}, ...data.categories]) { const option = node('option', row.name); option.value = row.slug; select.append(option); }
+    const save = button('Save', async () => {
+      if (!select.value) { announce('Choose a work type first.'); return; }
+      try { await api('/admin/tenders/' + encodeURIComponent(item.id) + '/work-type', {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({category: select.value})});
+        announce('Work type saved.'); await loadWorkTypes(); } catch(error) { announce(error.message); }
+    });
+    li.append(node('strong', item.district + ' · ' + item.title), node('p', item.description, 'meta'), select, save);
+    return li;
+  }) : [node('li', 'Every tender has a work type.')]));
+}
 el('awards-form').onsubmit = event => { event.preventDefault(); loadAwards(); };
 const assistantTender = new URLSearchParams(location.search).get('tender');
 const suggestions = ['Find 10 PWD contractors in Bankura and their contact details.', 'Which tenders close in the next 7 days?',

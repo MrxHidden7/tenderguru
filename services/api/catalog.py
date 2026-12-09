@@ -15,6 +15,7 @@ def today():
     return datetime.now(ZoneInfo('Asia/Kolkata')).date()
 
 from .budget import budget  # noqa: E402,F401  (kept importable from catalog)
+from .registry import category_by_slug
 
 def snapshot():
     raw = json.loads((ROOT / 'data/bankura.json').read_text(encoding='utf-8'))
@@ -61,4 +62,5 @@ def decorate(row):
     if row.get('notice_type') in {'Cancellation notice', 'Corrigendum'}:
         row['status'] = row['notice_type']
     row['budget'] = budget(row.get('official'), row.get('emd'), row.get('emd_percentage'), row.get('emd_kind', 'unknown'))
+    row['work_types'] = [found['name'] for found in (category_by_slug(slug) for slug in row.get('categories', [])) if found]
     return row

@@ -23,9 +23,9 @@ from .assistant import ask_claude, scoped_records
 from .awards import Award, find_awards
 from .import_bankura import parse, store_rows
 from .budget import budget as compute_budget
-from . import ai, aiadmin, chat, classify, contractors, pipeline
+from . import ai, aiadmin, chat, classify, contractors, pipeline, worktype
 from .sharing import FORMATS, MAX_BULK, PUBLIC_FIELDS, bulk_text, channels, share_text, short_date
-from .registry import (CATEGORIES, DEPARTMENT_NAMES, DISTRICT_REGISTRY, HIERARCHY, SOURCES, coverage_summary, resolve_district)
+from .registry import (CATEGORIES, DEPARTMENT_NAMES, DISTRICT_REGISTRY, HIERARCHY, SOURCES, coverage_summary, resolve_category, resolve_district)
 from .catalog import ROOT, DISTRICTS, DEPARTMENTS, SOURCE, connect, decorate, initialize, today
 
 
@@ -145,7 +145,7 @@ def health():
 
 @app.get('/api/metadata')
 def metadata():
-    return {'districts': DISTRICTS, 'departments': DEPARTMENTS,
+    return {'districts': DISTRICTS, 'departments': DEPARTMENTS, 'categories': [row['name'] for row in CATEGORIES],
             'source': SOURCE, 'snapshot': '2026-12-09'}
 
 
@@ -181,7 +181,7 @@ def budget_preview(official: Decimal | None = None, emd: Decimal | None = None,
 
 
 @app.get('/api/tenders')
-def tenders(request: Request, q: str = '', district: str = '', department: str = '',
+def tenders(request: Request, q: str = '', district: str = '', department: str = '', category: str = '',
             status: Literal['', 'Open', 'Upcoming', 'Closed', 'Cancellation notice', 'Corrigendum'] = '', saved: bool = False,
             sort: Literal['closing', 'latest'] = 'closing',
             closes_from: date | None = None, closes_to: date | None = None,
@@ -193,7 +193,7 @@ def tenders(request: Request, q: str = '', district: str = '', department: str =
             emd_min: Annotated[Decimal | None, Query(ge=0, le=10**15)] = None,
             emd_max: Annotated[Decimal | None, Query(ge=0, le=10**15)] = None,
             zero_emd: bool = False):
-    """Filter tenders. district and department accept comma-separated lists;
+    """Filter tenders. district, department and category (work type, by name or slug) accept comma-separated lists;
     district aliases (e.g. Calcutta) resolve to the canonical name."""
     if ((closes_from and closes_to and closes_from > closes_to)
             or (budget_min is not None and budget_max is not None and budget_min > budget_max)
@@ -202,6 +202,8 @@ def tenders(request: Request, q: str = '', district: str = '', department: str =
     districts = {resolve_district(part) or part.strip().casefold() for part in district.split(',') if part.strip()}
     districts = {name.casefold() for name in districts}
     departments = {part.strip().casefold() for part in department.split(',') if part.strip()}
+    wanted = {part.strip() for part in category.split(',') if part.strip()}
+    category_slugs = {(resolve_category(name) or {'slug': name.casefold()})['slug'] for name in wanted}  # unknown names match nothing
     current = today()
     account = current_user(request) if saved else None
     with connect() as db:
@@ -215,6 +217,7 @@ def tenders(request: Request, q: str = '', district: str = '', department: str =
     for row in rows:
         if (districts and row['district'].casefold() not in districts
                 or departments and row['department'].casefold() not in departments
+                or category_slugs and not category_slugs.intersection(row.get('categories', []))
                 or status and row['status'] != status):
             continue
         closes = date.fromisoformat(row['closes'])
@@ -957,7 +960,7 @@ def admin_classification(request: Request, limit: Annotated[int, Query(ge=1, le=
 def admin_classification_rerun(request: Request):
     uid = operator(request)[0]
     with connect() as db:
-        result = classify.reclassify_all(db)
+        result = classify.reclassify_all(db) | {'work_types': worktype.reclassify_all(db)}
         aiadmin.audit(db, uid, 'classification_rerun', result)
     return result
 
@@ -980,6 +983,49 @@ def admin_set_department(tender_id: Annotated[str, Path(max_length=80)], body: D
         db.execute('UPDATE tenders SET data=? WHERE id=?', (json.dumps(row), tender_id))
         aiadmin.audit(db, uid, 'department_set', {'tender': tender_id, 'from': before, 'to': body.department})
     return {'id': tender_id, 'department': body.department, 'department_basis': row['department_basis']}
+
+
+class WorkTypeBody(BaseModel):
+    category: Annotated[str, StringConstraints(min_length=2, max_length=80)]
+
+
+@app.get('/api/admin/work-types')
+def admin_work_types(request: Request, limit: Annotated[int, Query(ge=1, le=200)] = 50):
+    """How tenders got their work type, plus unlabelled tenders an operator can label."""
+    operator(request)
+    with connect() as db:
+        summary = worktype.summary(db)
+        review = []
+        for (data,) in db.execute('SELECT data FROM tenders ORDER BY id'):
+            row = json.loads(data)
+            if row.get('category') in (None, '', 'Unclassified'):
+                review.append({'id': row['id'], 'title': row['title'], 'district': row['district'], 'closes': row['closes'],
+                               'department': row['department'], 'description': (row.get('reference') or '')[:300]})
+                if len(review) >= limit:
+                    break
+    return {'summary': summary, 'rules_version': worktype.VERSION, 'categories': [{'slug': r['slug'], 'name': r['name']} for r in CATEGORIES],
+            'review': review}
+
+
+@app.put('/api/admin/tenders/{tender_id}/work-type')
+def admin_set_work_type(tender_id: Annotated[str, Path(max_length=80)], body: WorkTypeBody, request: Request):
+    """An operator's choice is final: the rules never overwrite it."""
+    uid = operator(request)[0]
+    chosen = resolve_category(body.category)
+    if not chosen:
+        raise HTTPException(422, 'Choose one of the registered work categories.')
+    with connect() as db:
+        db.execute('BEGIN IMMEDIATE')
+        found = db.execute('SELECT data FROM tenders WHERE id=?', (tender_id,)).fetchone()
+        if not found:
+            raise HTTPException(404, 'Tender not found.')
+        row = json.loads(found[0])
+        before = row.get('category')
+        row['category'], row['categories'] = chosen['name'], [chosen['slug']]
+        row['category_basis'] = {'method': 'operator', 'by': uid, 'at': ai.now()}
+        db.execute('UPDATE tenders SET data=? WHERE id=?', (json.dumps(row), tender_id))
+        aiadmin.audit(db, uid, 'work_type_set', {'tender': tender_id, 'from': before, 'to': chosen['name']})
+    return {'id': tender_id, 'category': chosen['name'], 'categories': row['categories'], 'category_basis': row['category_basis']}
 
 
 @app.get('/api/admin/audit')

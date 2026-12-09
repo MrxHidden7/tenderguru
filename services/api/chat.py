@@ -15,7 +15,7 @@ from datetime import timedelta
 from . import ai, contractors
 from .awards import find_awards
 from .catalog import connect, decorate, today
-from .registry import DEPARTMENT_NAMES, SOURCES, coverage_summary, normalize, resolve_department, resolve_district
+from .registry import CATEGORIES, DEPARTMENT_NAMES, SOURCES, category_by_slug, coverage_summary, normalize, resolve_category, resolve_department, resolve_district
 
 MAX_ROUNDS = 6
 MAX_TOOL_CHARS = 14_000
@@ -84,6 +84,19 @@ def _department(args):
         text, 'ambiguous' if partial else 'unknown', ', '.join(partial or DEPARTMENT_NAMES[:12])))
 
 
+def _category(args):
+    text = _text(args, 'category')
+    if not text:
+        return ''
+    found = resolve_category(text)
+    if found:
+        return found['slug']
+    partial = [row for row in CATEGORIES if normalize(text) in normalize(row['name'])]
+    if len(partial) == 1:
+        return partial[0]['slug']
+    raise ToolError('Work type "%s" is %s. Candidates: %s' % (text, 'ambiguous' if partial else 'unknown', ', '.join(r['name'] for r in (partial or CATEGORIES[:15]))))
+
+
 def _check_keys(args, allowed):
     if not isinstance(args, dict):
         raise ToolError('Arguments must be an object.')
@@ -105,6 +118,7 @@ def _all_tenders():
 
 def _tender_card(row):
     return {'id': row['id'], 'title': row['title'], 'district': row['district'], 'department': row['department'],
+            'work_types': [category_by_slug(s)['name'] for s in row.get('categories', [])],  # inferred from the notice text, not the documents
             'reference': row['reference'], 'closes': row['closes'], 'status': row['status'],
             'budget': row['budget']['display'] if row['budget'].get('amount') else row['budget']['label'],
             'budget_basis': row['budget'].get('method'), 'link': '/tenders/' + row['id'], 'official_source': row['source']}
@@ -136,8 +150,8 @@ def _profile(args):
 # ---------------------------------------------------------------- tools
 
 def search_tenders(args):
-    _check_keys(args, ['query', 'district', 'department', 'status', 'closing_within_days', 'limit', 'offset'])
-    district, department = _district(args), _department(args)
+    _check_keys(args, ['query', 'district', 'department', 'category', 'status', 'closing_within_days', 'limit', 'offset'])
+    district, department, category = _district(args), _department(args), _category(args)
     status = _text(args, 'status')
     if status and status not in {'Open', 'Upcoming', 'Closed'}:
         raise ToolError('status must be Open, Upcoming or Closed.')
@@ -150,6 +164,8 @@ def search_tenders(args):
     rows = []
     for row in _all_tenders():
         if district and row['district'] != district or department and row['department'] != department:
+            continue
+        if category and category not in row.get('categories', []):
             continue
         if status and row['status'] != status:
             continue
@@ -260,11 +276,15 @@ def compare_contractors(args):
 
 
 def _statistics(rows):
-    status, dept = {}, {}
+    status, dept, kinds = {}, {}, {}
     for r in rows:
         status[r['status']] = status.get(r['status'], 0) + 1
         dept[r['department']] = dept.get(r['department'], 0) + 1
-    return {'tenders_loaded': len(rows), 'by_status': status, 'top_departments': sorted(dept.items(), key=lambda kv: -kv[1])[:10]}
+        for slug in r.get('categories', []):
+            kinds[slug] = kinds.get(slug, 0) + 1
+    return {'tenders_loaded': len(rows), 'by_status': status, 'top_departments': sorted(dept.items(), key=lambda kv: -kv[1])[:10],
+            'top_work_types': sorted(((category_by_slug(s)['name'], n) for s, n in kinds.items()), key=lambda kv: -kv[1])[:10],
+            'note': 'Departments and work types are inferred from notice wording; many notices state neither, so counts are lower bounds.'}
 
 
 def get_district_statistics(args):
@@ -308,8 +328,8 @@ DEPARTMENT = {'type': 'string', 'description': 'Department name or common alias 
 CID = {'type': 'string', 'description': 'Contractor id from search_contractors.'}
 
 TOOLS = {
-    'search_tenders': (search_tenders, 'Search tender notices loaded in TenderGuru by text, district, department, status or closing window.',
-                       _schema({'query': S, 'district': DISTRICT, 'department': DEPARTMENT, 'status': {'type': 'string', 'enum': ['Open', 'Upcoming', 'Closed']},
+    'search_tenders': (search_tenders, 'Search tender notices loaded in TenderGuru by text, district, department, work type (category such as Road construction), status or closing window. Work types are inferred from notice text and missing for many notices.',
+                       _schema({'query': S, 'district': DISTRICT, 'department': DEPARTMENT, 'category': {'type': 'string', 'description': 'Work type, e.g. Road construction or Vehicle hiring.'}, 'status': {'type': 'string', 'enum': ['Open', 'Upcoming', 'Closed']},
                                 'closing_within_days': N, **PAGING})),
     'get_tender_details': (get_tender_details, 'Full details of one tender, including budget basis and official document links.', _schema({'tender_id': S}, ['tender_id'])),
     'get_tender_documents': (get_tender_documents, 'Official document links for one tender.', _schema({'tender_id': S}, ['tender_id'])),

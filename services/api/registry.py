@@ -45,6 +45,12 @@ def resolve_department(text):
     return _DEPARTMENT_LOOKUP.get(normalize(text))
 
 
+def resolve_category(text):
+    """Return the category row for a slug or exact (normalised) name, else None."""
+    key = normalize(text)
+    return next((row for row in CATEGORIES if normalize(row['slug']) == key or normalize(row['name']) == key), None)
+
+
 def category_by_slug(slug):
     return next((row for row in CATEGORIES if row['slug'] == slug), None)
 

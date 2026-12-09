@@ -8,7 +8,7 @@ from urllib.parse import urljoin, urlsplit
 
 from lxml import etree, html
 
-from . import classify
+from . import classify, worktype
 from .catalog import SOURCE, connect, initialize
 
 DOCUMENT_ID = re.compile(r'/(\d{10,25})\.pdf$', re.IGNORECASE)
@@ -76,7 +76,7 @@ def store_rows(db, rows):
                 continue
             row['department'] = previous['department']
             row = previous | row
-        row = classify.apply(row)
+        row = worktype.apply(classify.apply(row))
         db.execute('INSERT INTO tenders VALUES (?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data',
                    (row['id'], json.dumps(row)))
 
