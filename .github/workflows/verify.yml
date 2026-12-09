@@ -1,0 +1,48 @@
+name: Verify TenderGuru
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  web-and-api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: pip install -r requirements-dev.txt
+      - run: python -m unittest discover -s tests -v
+      - run: node --check apps/web/app.js
+      - run: python -m playwright install --with-deps chromium
+      - name: Test browser workflows
+        run: |
+          test_db="$(mktemp -d)/test.db"
+          TENDERGURU_DB="$test_db" python -m uvicorn services.api.main:app --port 8765 &
+          app_pid=$!
+          trap 'kill "$app_pid" 2>/dev/null || true' EXIT
+          curl --retry 10 --retry-connrefused -fsS http://127.0.0.1:8765/api/health
+          python tests/browser_smoke.py
+      - run: docker build -t tenderguru:ci .
+      - name: Lint AWS template for Mumbai
+        run: pipx run --spec cfn-lint==1.62.0 cfn-lint -r ap-south-1 -t infrastructure/aws.yml
+  mobile-bundles:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - run: npm ci
+      - run: npx expo export --platform all
+        env:
+          EXPO_NO_TELEMETRY: '1'
