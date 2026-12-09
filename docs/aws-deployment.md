@@ -45,3 +45,16 @@ sudo docker cp tenderguru:/data/backup.sqlite3 ./tenderguru-backup.sqlite3
 Keep the backup encrypted because it includes user and session data. For a routine update, back up first, extract the next ZIP to a separate directory on the same host, build a new image tag, and recreate the container with the same environment file and data volume. Keep the last image and backup for rollback. Changing stack instance properties can replace the host.
 
 This template is a single-instance deployment. High availability, production monitoring, application-layer rate limiting, email delivery, and the multi-service PostgreSQL/OpenSearch AWS architecture in the specification remain pending.
+
+
+## Updating a running host in place
+
+`infrastructure/update-host.sh` does the routine update described above in one step: database backup, download of the chosen branch from GitHub, image build, master-key creation for the in-app key store (if missing), container swap, health check and automatic rollback to the previous image. Run it as root on the instance, for example from Systems Manager Run Command:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/MrxHidden7/tenderguru/main/infrastructure/update-host.sh | ENABLE_SYNC=1 bash
+```
+
+`ENABLE_SYNC=1` also installs and starts the 6-hourly district sync timer. The data volume is untouched. The CloudFormation stack is not changed by this script, so after an in-place update set the stack's `EnableDistrictSync` and artifact parameters to match what is running, or a replacement instance will start from the old release.
+
+The master key lives only in `/opt/tenderguru/service.env` on the host. Keep a copy with your backups: without it, Claude keys stored through the Admin page cannot be decrypted after the instance is replaced.
