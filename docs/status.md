@@ -24,3 +24,220 @@ The implementation uses FastAPI with SQLite and a dependency-free JavaScript web
 - The running service returned HTTP success for health, the web entry point, and a filtered search for Goalbari.
 - The web JavaScript passed the Node syntax check.
 - The browser smoke suite could not start. The system Chromium launcher had no executable, and the Playwright Chromium download returned HTTP 403. Browser interactions and viewport checks remain unverified.
+
+## Stage 1: foundations (branch claude/changes)
+
+Implemented and tested (28 unit tests pass on Windows, Python 3.12.10; fixture-based, no live sources):
+- services/api/budget.py: official budget priority, EMD x 50 default, explicit EMD percentage, no estimate for zero, missing, fixed, capped, ambiguous, exempt or unrecognised EMD, Decimal arithmetic, Indian rupee formatting, estimate tooltip.
+- services/api/registry.py with data/districts.json (23 districts plus aliases), data/categories.json (38 categories), data/source_registry.json (12 sources) and the 10-level organisation hierarchy.
+- New endpoints: /api/districts, /api/departments, /api/categories, /api/sources, /api/budget.
+- tzdata added to requirements.txt (Windows has no timezone database); test temp folders tolerate Windows SQLite file locks.
+
+Not done yet: department reconciliation with wb.gov.in, department aliases, organisation hierarchy storage, and every connector other than the four district listings. wbtenders.gov.in, GeM, CPPP, IREPS, CPWD, NHAI, MSTC and data.gov.in are registered as not_integrated; none is collected.
+
+## Stage 2: filters, sharing, public pages (branch claude/changes)
+
+Implemented and tested (53 unit tests pass; fixture-based; web UI checked once by hand in a browser on a local server):
+- services/api/sharing.py: share message in the specified format built only from stored public fields. Estimated budgets are labelled, unavailable fields are omitted, unsafe links are dropped, and channel links (WhatsApp, Telegram, email) are percent-encoded. WhatsApp is omitted when the message is too long.
+- GET /api/tenders/{id}/share (quick, detailed, custom with a field allowlist) and POST /api/share/bulk (up to 20 tenders).
+- Public tender pages /tenders/{id} carry per-tender title, description, canonical URL and Open Graph tags (all HTML-escaped). Expired and cancelled tenders stay reachable and show their status. Set TENDERGURU_PUBLIC_URL for correct public links.
+- /api/tenders filters: comma-separated districts and departments, district aliases, published_within, closing_within, emd_min, emd_max, zero_emd. Web filter form updated.
+- Web cards: WhatsApp, Share (native share sheet, copy fallback), Copy link, Copy summary.
+
+Not done: share PDF, share image card, QR codes, og:image previews, App Links and Universal Links, a share panel and bulk-share UI, category and eligibility filters, and mobile share changes. EMD, fee and duration are shown only when a record carries them; the current Bankura listing records have none, so the EMD filters match nothing until an adapter supplies those fields. Node.js is not installed here, so apps/web/app.js was not syntax-checked with node --check.
+
+## Stage 3: contractors, bid pipeline, calendar (branch claude/changes)
+
+Implemented and tested (80 unit tests pass on Windows with and without UTF-8 mode; fixture-based; the new web pages were exercised once by hand in a browser against a local server with the 5 seeded ADB award records):
+- services/api/contractors.py: contractor profiles derived from published award records. Identity is an exact match on a normalised legal name (Ltd and Limited, & and and). Similar names are listed for admin review and never merged. Values are summarised per currency and never added across currencies. Contacts appear only when the award record carries its own public source URL. No registered business district is stored because the sources do not publish one.
+- API: /api/contractors (search and filters), /api/contractors/{id}, /api/contractors/compare (2 to 5), saved contractors, /api/contractors/{id}/share, correction and removal requests (sign-in required, 10 open per user), admin views /api/admin/corrections and /api/admin/contractor-duplicates.
+- services/api/pipeline.py: 13 default stages plus up to 10 custom stages per user, priority, internal deadline, private note, activity history. /api/pipeline endpoints. The original /api/workspace/bids endpoint still works; first-version stages show as Legacy.
+- Calendar: /api/calendar (events and date-based reminders at 7, 3, 2 and 1 days) and /api/calendar.ics. Listings carry no closing time, so hour-level reminders are not offered.
+- Web: Contractors search and profile pages, save and share, correction form, workspace pipeline cards, custom stage form, saved contractors, calendar and reminders.
+- Fixed: data files were read without UTF-8, which corrupted characters such as the middle dot on Windows. A database created before this fix keeps the corrupted text in its stored award rows; delete the local database file to reseed.
+
+Not done: contractor comparison page, drag-and-drop Kanban, team assignments and comments, attachments, bulk actions, document checklists, notification delivery (reminders are listed, not sent), contractor image/PDF share, contractor filters beyond district, department, category, minimum awards and contact availability, and a registered-district field. Contractors come only from 5 seeded ADB award records; no West Bengal PWD award data is loaded, so questions such as PWD contractors in Bankura cannot be answered yet.
+
+
+## Stage 4 — AI features (verified with a fake provider only)
+
+**Live Claude verification is PENDING.** No `ANTHROPIC_API_KEY` was available, so the real API call path (`AnthropicProvider`) is covered only by a mocked-SDK test. Before relying on it: set `ANTHROPIC_API_KEY`, run Analyse document on a real tender, and confirm the structured output validates. Cost estimates in `ai.PRICES` are from the SDK reference and should be checked against the billing page.
+
+### Done
+- `services/api/ai.py`: provider abstraction (official `anthropic` SDK, structured JSON output, refusal/max_tokens handled, key read server-side only), swappable via `ai.set_provider` for tests.
+- Spend control: atomic reservation of worst-case cost before every call (`BEGIN IMMEDIATE`), settled to actual token usage, released on failure. Daily USD cap, per-user daily call cap, operator kill switch (`PUT /api/admin/ai`); usage at `GET /api/admin/ai`.
+- Official PDFs only: https, `cdn.s3waas.gov.in` / `cdnbbsr.s3waas.gov.in`, `.pdf`, no redirects, 25 MB cap, `%PDF` check; text extracted locally with PyMuPDF. Scanned PDFs without a text layer are rejected (no OCR yet).
+- Analysis cached by SHA-256 of the document, so an unchanged file is never analysed twice.
+- Evidence rule: every fact, payment term, eligibility requirement and risk must carry a page number and a verbatim quote. The quote is checked against that page's text; failures are discarded and counted. Thresholds are kept only if the quoted text states that amount. Missing facts are listed as "not found". An estimated-cost fact is only a *candidate* official value and never replaces the budget.
+- Prompt-injection handling: the document sits inside `<document>` tags, embedded closing tags are defused, the system prompt tells the model to ignore instructions in it, and its output is never trusted without the quote check.
+- Eligibility ("Can I bid?"): deterministic comparison against the user's private credentials (turnover, similar work, registrations, certifications). A mandatory requirement the user clearly fails is a blocker and removes the match percentage. Unknowns are "add your details", never a pass. Always labelled guidance, not an official decision.
+- Risk flags: document-backed risks plus listing-based flags (closing within 3 days, value not disclosed).
+- Endpoints: `GET /api/ai/status`, `GET|PUT /api/company-credentials`, `GET|POST /api/tenders/{id}/ai-analysis`, `GET /api/tenders/{id}/eligibility`, `GET /api/tenders/{id}/risks`.
+- Web: AI document review panel on tender pages (Analyse document, Can I bid?, risk flags) and a private credentials form in the workspace. With AI unconfigured the panel is hidden and everything else works.
+- 29 new tests (109 total passing).
+
+### Not done
+- Live Claude run (see above); prompt quality has not been measured against real tenders.
+- OCR for scanned PDFs; documents longer than ~120k characters are truncated to the pages that fit (reported as `pages_analysed`).
+- Only the first listed document per tender is analysed; multi-attachment tenders, corrigenda and change detection are not handled.
+- Bid-document checklist generation, bid/no-bid recommendation, competitor-aware insights, Hindi/Bengali output.
+- The older `/api/assistant` still uses its own call path and quota (`ai_usage`), not the new spend ledger.
+- Credentials are plain-text fields; no document upload or verification of the user's claims.
+
+
+## Stage 5 — Global AI chatbot with typed tools (verified with a scripted provider only)
+
+**Live Claude verification is PENDING** (no API key). The tool-use loop is tested against a scripted provider and a mocked SDK, not the real API. Check on first real run that Claude picks sensible tools, that replaying `response.content` between rounds is accepted, and that answers stay short.
+
+### Done
+- `services/api/chat.py`: Claude can only call 14 typed, read-only tools: `search_tenders`, `get_tender_details`, `get_tender_documents`, `compare_tenders`, `search_tender_awards`, `retrieve_award_evidence`, `search_contractors`, `get_contractor_profile`, `get_contractor_award_history`, `get_public_business_contacts`, `compare_contractors`, `get_department_statistics`, `get_district_statistics`, `get_source_coverage`. No SQL, shell, network or free-form query tool exists.
+- Every tool validates arguments (unknown keys, types, ranges, district and department resolved against the registries with aliases such as PWD), pages results (default 10, max 20) and caps result size. Tool errors go back to the model so it can correct itself.
+- Grounding enforced in code: citation numbers must match a tool call that ran; any email, phone number or link in the answer that no tool returned is replaced with "[removed: not in TenderGuru records]" and flagged. Tool results are passed as data and the system prompt says so.
+- Spend: each model call is reserved and settled on the Stage 4 ledger, so the daily USD cap and kill switch apply. A chat turn uses one of the user's daily calls however many tool rounds it needs. Max 6 tool rounds per turn.
+- `POST /api/chat` (sign-in required; history from the client, last 10 messages).
+- Web: the Ask TenderGuru page is now a chat with suggested questions, history kept for the browser session, expandable evidence (tool, arguments, result count, links to tenders and contractors), a New chat button. The nav link is the persistent entry point on every page.
+- The "10 PWD contractors in Bankura" case is tested at tool level with seeded award rows: unique contractors, capped at 10, sourced contacts only, "more available" flagged, and an explicit explanation when nothing matches.
+- 22 new tests (131 total passing).
+
+### Not done
+- With the data TenderGuru ships today there are no real Bankura PWD awards, so that question honestly returns nothing. Real answers need real award data.
+- No streaming, no saved server-side chat history, no save/share/export buttons inside chat answers, no structured tender cards or tables (answers are plain text plus links).
+- `search_tender_documents` (needs the document vault) is not built; `get_tender_documents` returns official links only.
+- Contacts are business emails and websites only; no phone numbers are held, so none can be given.
+- The old `/api/assistant` endpoint still exists with its own quota and is no longer used by the web UI.
+- Grounding checks emails, phones, links and citation numbers; it cannot verify every sentence of prose. Answers still need the evidence panel.
+
+
+## Stage 6 (in progress) — Claude key from AWS Secrets Manager
+
+### Done
+- `infrastructure/aws.yml` has three new parameters: `ClaudeSecretArn` (full ARN, same region; empty = no AI), `ClaudeModel` (default `claude-opus-5-5`) and `AiDailyUsdLimit` (default 5).
+- When `ClaudeSecretArn` is set, the instance role gets `secretsmanager:GetSecretValue` on that one secret only, and first boot copies the key from Secrets Manager into the 0600 `service.env` as `ANTHROPIC_API_KEY`. The key is never put in the template, a command line or logs. The secret can be the plain key or JSON with an `ANTHROPIC_API_KEY` field. If it cannot be loaded, boot continues with AI off and a warning (no secret content) in the cloud-init log.
+- Template passes `cfn-lint 1.62.0 -r ap-south-1`. The key-parsing snippet was tested locally with fake values only. It has NOT been deployed or tested against a real secret.
+- Fixed the CI browser smoke test broken by the Stage 5 chat page.
+
+### Important for existing deployments
+EC2 user data runs only on an instance's first boot. Updating a running stack with these parameters will not change the key on the existing instance, and forcing a replacement creates a new instance with a new root volume (the app's SQLite data lives in a Docker volume on it), so snapshot first. To add the key to a running instance without replacing it, use Session Manager to write `ANTHROPIC_API_KEY` into `/opt/tenderguru/service.env`, add `TENDERGURU_CLAUDE_MODEL`, then `docker restart tenderguru`. If the secret uses a customer-managed KMS key, the instance role also needs `kms:Decrypt` on it.
+
+### Not done
+- Nothing else from Stage 6 has been started. The in-app AWS key management in checklist section 22 (replace, live verify, rotation, fallback key, masked display) is not built; the key is read once from the environment.
+
+
+## Stage 6 — In-app AI controls (verified with stubbed Anthropic calls only)
+
+**Not verified against the real Anthropic API:** the live key check (`aiadmin.run_live_test`) is tested with a mocked SDK. First real use: replace a key in Admin > AI controls and confirm it activates; then use Test keys now.
+
+### Done (Admin page, operators only)
+- Kill switch, model selection (supported models only), daily and monthly USD limits, daily token limit, per-user daily requests, per-feature on/off and per-feature daily limits. USD limits and reservations are exact and atomic; the token limit counts settled usage only, so one request can overshoot it.
+- Keys: primary and fallback, stored encrypted (Fernet) with a master key kept outside the database (`TENDERGURU_MASTER_KEY`). Versioned, with a unique active key per role. Replacing needs: the operator's password again, the version the form was loaded with (a concurrent change by another operator is refused with 409), and a live request to Anthropic that must succeed before the new key is activated. Failed or untested keys are never activated. Masked display only (last four characters). Without the master key, in-app storage is off and the UI says so.
+- Rotation takes effect on the next request: keys are read per request, so there is no cache or shared flag to invalidate.
+- Controlled fallback: order is stored primary, environment key, stored fallback. A later key is tried only when the earlier one is rejected as unauthorised, never on rate limits or outages. Each rejection is audited.
+- Test keys now: one tiny request per configured key; test spend is recorded in the usage ledger (feature `admin_test`) and does not use up any user's allowance.
+- Usage and cost this month grouped by feature, model, user or day (requests, input, output and cached tokens, cost); spend today and this month on the dashboard.
+- Audit log of settings changes (old and new values), key activation and removal, key tests, rejected keys, wrong-password attempts and released reservations. No full key is ever written to the database, audit log or any response (tested). Five wrong passwords lock key actions for ten minutes.
+- Reconciliation: reservations whose request never finished (older than 15 minutes) are released automatically.
+- `aws.yml`: optional `MasterKeySecretArn` parameter loads the master key from Secrets Manager at first boot. Losing that secret makes stored keys unreadable.
+- 19 new tests (150 total passing); browser smoke test passes.
+
+### Not done
+- Multi-factor authentication and session-age rules for re-authentication (password only today).
+- Secrets Manager is not written to from the app: keys saved in-app live encrypted in the app database, not in Secrets Manager or KMS. Master key rotation is manual.
+- Per-user (rather than per-feature) token and spend limits, concurrency limits, async AI processing, and reconciliation against Anthropic's own billing data.
+- Other admin areas in checklist section 22 (tender and contractor management, source jobs, user management) are not built.
+
+
+## Stage 7 — Live district data
+
+Checked against the real district websites from a developer machine on 2026-12-10.
+
+### Done
+- Ran the existing sync for real. It collected tenders, but every district finished with an error: pages after the first that hold no table (Purulia's page 2 is empty although a "next" link exists) were treated as failures. Fixed: an empty page after the first ends the listing cleanly. An empty first page is still reported as a changed layout.
+- Districts synchronised went from 4 to 18 (Alipurduar, Bankura, Birbhum, Cooch Behar, Darjeeling, Hooghly, Howrah, Jalpaiguri, Jhargram, Malda, Murshidabad, Nadia, North 24 Parganas, Paschim Bardhaman, Paschim Medinipur, Purba Medinipur, Purulia, Uttar Dinajpur). All 18 returned real notices with the existing parser and no errors in one full run: 220 notices.
+- The source registry is now the single list of district sources (`district` field per row). The sync, the coverage page and the chatbot read the same data. Adding a district is one registry row.
+- One district failing for any reason (including an unexpected bug) no longer stops the others; the error is recorded in the source run history and the exit code is non-zero.
+- 7 new tests (157 total): pagination, empty last page, empty first page, repeat runs do not duplicate, failure isolation, registry consistency.
+
+### Not done / limits
+- Still `connector_available`, not `integrated`: each district was run once, not watched over repeated runs. Check Admin > recent source checks after deployment.
+- Not collected: Kalimpong (different page layout, no table), Purba Bardhaman (timed out), Dakshin Dinajpur, South 24 Parganas and Kolkata (the guessed web addresses do not resolve). Their real addresses must be found and checked before adding them.
+- Not collected: wbtenders.gov.in, CPPP, GeM, IREPS, CPWD, NHAI, MSTC. These need a compliant route (official data feed, API or manual capture). CAPTCHA is not bypassed.
+- Department is "Unclassified" for every district notice; the district sites do not publish it. Tender value, EMD and eligibility are only known after document analysis.
+- Awards (winners) still come only from the 5 seeded records; district listings carry tender notices, not results. Contractor intelligence and the 10-PWD-contractor questions stay limited until award data is loaded.
+- Notices are never marked closed or removed when they disappear from a district page.
+
+
+## Stage 8 — Department classification
+
+District listings do not publish a department, so every live notice was "Unclassified". The department is now inferred from the notice wording, with the reason recorded.
+
+### Done
+- `services/api/classify.py`: rules in two evidence levels. The issuing office named in the notice (Gram Panchayat, Zilla Parishad, BDO, CMOH, Divisional Forest Officer, and similar) gives high confidence. A scheme, institution or asset that belongs to one department (NVBDCP, hospital, horticulture station, and similar) gives medium. Wording that only hints at a department is ignored. The title and the description are both searched, because the description usually names the issuing office.
+- Equal evidence for two departments assigns nothing (a wrong department silently hides a tender from people who filter by it). District Magistrate offices are left unclassified on purpose: they buy for many departments.
+- Every inferred department stores the matched phrase, confidence and rules version (`department_basis`), shown on the tender page ("inferred from ..."). The share message leaves out an unclassified department.
+- A department set by the source or an operator is never overwritten. New notices are classified on import; the sync job re-runs the rules over all stored notices, so improved rules also fix older ones. Also `python -m services.api.classify`.
+- Admin page: summary of how departments were set, the list of unclassified notices with any conflicting evidence, a department picker (operator choice is final and audited), and a re-run button.
+- On the 220 live notices fetched on 2026-12-10 (7 seeded plus 213 district notices): 157 high confidence, 28 medium, 28 left unclassified. 17 new tests (174 total).
+
+### Limits
+- Rules, not a model. Accuracy was checked by reading the assignments and the descriptions behind the doubtful ones, not against an independent labelled set. Medium-confidence results are the likeliest to be wrong.
+- Rules cover issuers seen in 18 districts' current notices. New wording (other spellings, new scheme names) will land in "unclassified" until a rule is added; that is the intended failure mode.
+- The 54-department list is an initial registry and is not yet reconciled with wb.gov.in. Department is the issuing department, not the work type: work categories (road, drainage, supply) are not classified yet.
+- Notices on the national portals are not collected, so they have no department either.
+
+
+## Stage 9 — Work-type classification
+
+Tenders now carry a work type (road, drainage, medicines, vehicle hiring ...) from the 38 registered categories, inferred from the notice text.
+
+### Done
+- `services/api/worktype.py`: rules with two evidence levels. WORK is the thing being built, bought or hired ("construction of road", "supply of medicine"): high confidence. HINT is a related mention or a generic "supply of": medium. A notice can have several work types, so all matching categories are kept with a primary one (evidence level, then specific work before generic work). Subcategories (Concrete road, Road repair, Culvert, Street lighting ...) are added only when their category matched. Sales, leases and auctions are labelled "Other work categories" and never as the thing sold.
+- Every inferred label stores the matched phrase and rules version and is shown on the tender card ("inferred from ..."). An operator's choice is final and audited; the rules never overwrite it.
+- Search: work-type filter on the tenders page, `GET /api/tenders?category=` (name or slug, comma-separated) and the chatbot's tender search (`category`), whose results carry `work_types` and whose statistics note that counts are lower bounds. Admin page: work-type review list with a picker. The sync job re-runs the rules over all stored notices; so does "Re-run rules".
+- On the 220 live notices fetched on 2026-12-10: 60 high confidence, 21 medium, 139 without a work type. 15 new tests (189 total).
+
+### Limits
+- Most notices do not describe their work in the text (the details are in the PDF): about 63% of live notices have no work type. That is a limit of the source, not a missing rule, and counts by work type are lower bounds.
+- Reading the document with Claude would fill many of these gaps; that is not wired up yet (it needs a live API key to test, and costs money per notice).
+- Rules, not a model. Accuracy was checked by reading all 82 assigned notices and fixing 5 mistakes found that way, not against an independent labelled set. Medium-confidence labels, "vehicle hiring" for "supply of vehicle" and generic "goods supply" are the likeliest to be wrong.
+- The 38-category list is an initial registry. Awards still carry a free-text category that does not use it, so tender and award categories are not comparable yet.
+
+
+## Stage 10 — Reading tender documents with Claude
+
+Most district notices say nothing about the work (about 63% had no work type after Stage 9); the official PDF does. This stage reads those PDFs to fill the gap.
+
+### Done
+- `services/api/docread.py`: for open tenders that still lack a work type or department and have an official PDF, it sends the first pages (at most 14,000 characters) to Claude and asks for up to 3 work types from the 38 registered categories, the issuing department from the department list, and a one-sentence description of the work. Each item must come with a page number and a verbatim quote. A claim is kept only if the quote appears on the cited page and the value is on the allowed list; anything else is discarded and counted.
+- Precedence: values set by the source or an operator are never overwritten. A document read replaces a wording-rule guess, and the wording rules never undo a document read. Tender cards say "read from the official document, page N" and the one-line description is marked as AI-read.
+- Cost controls: it uses the existing AI ledger, so the daily and monthly dollar limits, token limit, master switch and a new per-feature switch and daily call limit ("document_reading") all apply. It does not use up any user's personal allowance. A dry run (`python -m services.api.docread --dry-run`, or Admin > "Read tender documents") prices a pass in worst-case dollars before anything is spent. A run stops at the first limit, at rejected credentials, or after 3 model errors in a row.
+- Automatic reading after each sync (at most 40 tenders) is off by default; an operator turns it on in AI controls. A reading failure never fails the sync.
+- Retries: a tender is read once per prompt version; unreadable documents (scanned PDFs, download failures) are recorded and retried once at most.
+- Admin: estimate and "Read documents now" (1–10 per click, audited), reading counts in the classification summaries; search and the chatbot also match the description.
+- 24 new tests with a scripted model and generated PDFs (213 total). The admin card was also checked in a browser with the scripted model.
+
+### Limits
+- Not tested against the real Claude API or the live district PDFs: there is no key in this environment. Expect to adjust the prompt after the first real batch, and check the first results by hand.
+- Only the first pages are read, so work described later in a long document is missed. Scanned PDFs have no text layer and are skipped (no OCR).
+- Quotes prove the text exists on the page, not that the model understood it; the label is still the model's judgement. Medium-sized batches should be spot-checked.
+- Cost: the worst case is about $0.04 a document on the default model (about $5 for 140 documents); typical use should be lower but has not been measured on real documents.
+- Department and work type only. Payment terms, eligibility and risks are still the existing per-tender analysis, run on demand.
+
+
+## Stage 11 — Award sources
+
+The contractor and "previous winners" features need contract awards. This stage looked for real sources and built what could be built honestly.
+
+### What I found (checked on 2026-12-10)
+- The 18 district sites publish only tenders, announcements and recruitment. Across all 220 live notices, 2 are award notices (both "Work Order", Murshidabad), under 1%. Both PDFs are scanned images with no text layer, so their text cannot be read without OCR.
+- The West Bengal e-procurement portal's result pages need a live session (a direct request returns "Unauthorised Access") and, in use, a captcha. I did not try to get around that and no connector was built. The central portals (CPPP, GeM) were not integrated: they are session- and captcha-gated or not an open results feed, and I did not verify a usable open feed for them.
+- So there is no open, automatic award feed for West Bengal that I could verify. Awards currently come from the 5 seeded records, the JSON import and, from this stage, notices recorded by an operator.
+
+### Done
+- Award notices are now recognised ("Work Order", "Tender Result", "Result of e-Tender", "Award of Contract", "Acceptance of Tender", "Letter of Acceptance"). A title that also invites offers ("invites e-tender ... on work order basis", "Notice Inviting ...") stays a tender notice. Before this, a work order showed up as an open tender. Award notices now have their own status and filter, are left out of deadline alerts and are not sent for document reading.
+- Admin > Award notices lists them with the official PDF. An operator reads the PDF and records the contractor, amount (optional), order date (optional), department and work category. The award is stored with the notice PDF as its source, so every record can be checked. The department and category come from the registries, so awards now share the tender categories. Recording again updates, a mistaken one can be removed (notice-created awards only), and both are audited. Awards feed the awards directory, contractor profiles and the chatbot as before.
+- 12 new tests (225 total); the card was checked in a browser.
+
+### Limits
+- Manual: nothing here finds winners automatically. With under 1% of district notices being award notices, volume is low and each needs a person to read the PDF.
+- Scanned notices could be read by Claude's PDF/vision input (no OCR service needed), but that is not built, and a model-read name or amount from a scan cannot be quote-checked, so a human would still need to confirm it.
+- Real award data at scale needs a licensed or official bulk source (for example a data-sharing arrangement with the state e-procurement system) or permission to automate its results pages. That is a decision for the owner, not something to scrape around.

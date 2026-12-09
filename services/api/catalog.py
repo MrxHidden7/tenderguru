@@ -9,26 +9,16 @@ from zoneinfo import ZoneInfo
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = 'https://bankura.gov.in/notice_category/tenders/'
 DISTRICTS = sorted(('Alipurduar;Bankura;Birbhum;Cooch Behar;Dakshin Dinajpur;Darjeeling;Hooghly;Howrah;Jalpaiguri;Jhargram;Kalimpong;Kolkata;Malda;Murshidabad;Nadia;North 24 Parganas;Paschim Bardhaman;Paschim Medinipur;Purba Bardhaman;Purba Medinipur;Purulia;South 24 Parganas;Uttar Dinajpur').split(';'))
-DEPARTMENTS = json.loads((ROOT / 'data/departments.json').read_text())
+DEPARTMENTS = json.loads((ROOT / 'data/departments.json').read_text(encoding='utf-8'))
 
 def today():
     return datetime.now(ZoneInfo('Asia/Kolkata')).date()
 
-def budget(official=None, emd=None, percentage=None, kind='unknown'):
-    numbers = [Decimal(str(value)) if value is not None else None for value in (official, emd, percentage)]
-    if any(n is not None and (not n.is_finite() or n < 0) for n in numbers):
-        raise ValueError('Financial values must be finite and non-negative.')
-    official, emd, percentage = numbers
-    if official:
-        return {'label': 'Official Budget', 'amount': str(official)}
-    if emd and kind in {'unknown', 'proportional'} and percentage != 0:
-        rate = percentage if percentage is not None else Decimal(2)
-        amount = (emd * 100 / rate).quantize(Decimal('.01'), rounding=ROUND_HALF_UP)
-        return {'label': 'Estimated Budget', 'amount': str(amount), 'emd_percentage': str(rate)}
-    return {'label': 'Budget Not Disclosed', 'amount': None}
+from .budget import budget  # noqa: E402,F401  (kept importable from catalog)
+from .registry import category_by_slug
 
 def snapshot():
-    raw = json.loads((ROOT / 'data/bankura.json').read_text())
+    raw = json.loads((ROOT / 'data/bankura.json').read_text(encoding='utf-8'))
     base = 'https://cdn.s3waas.gov.in/s38e82ab7243b7c66d768f1b8ce1c967eb/uploads/2026/12/'
     return [dict(id=doc, authority=authority, reference=reference, opens=start, closes=end,
                  department=department, district='Bankura', document=base + doc + '.pdf',
@@ -58,12 +48,19 @@ def initialize():
         db.executemany('INSERT OR IGNORE INTO tenders VALUES (?,?)',
                        [(row['id'], json.dumps(row)) for row in snapshot()])
         initialize_awards(db)
+        from .contractors import initialize_contractors
+        from .pipeline import initialize_pipeline
+        initialize_pipeline(db)
+        initialize_contractors(db)
+        from .ai import initialize_ai
+        initialize_ai(db)
 
 def decorate(row):
     current = today()
     row['status'] = ('Upcoming' if current < date.fromisoformat(row['opens']) else
                      'Closed' if current > date.fromisoformat(row['closes']) else 'Open')
-    if row.get('notice_type') in {'Cancellation notice', 'Corrigendum'}:
+    if row.get('notice_type') in {'Cancellation notice', 'Corrigendum', 'Award notice'}:
         row['status'] = row['notice_type']
     row['budget'] = budget(row.get('official'), row.get('emd'), row.get('emd_percentage'), row.get('emd_kind', 'unknown'))
+    row['work_types'] = [found['name'] for found in (category_by_slug(slug) for slug in row.get('categories', [])) if found]
     return row

@@ -8,3 +8,6 @@
 .inner-page .hero{display:none}.inner-page .workspace{margin-top:24px}
 
 .advanced{margin-top:12px}.advanced summary{cursor:pointer;font-weight:650}.advanced .directory-filters{margin-top:10px}
+
+.ai-panel{border-top:1px solid #d5dbe3;margin-top:1rem;padding-top:.75rem}.ai-panel blockquote{margin:.2rem 0 .6rem;padding-left:.6rem;border-left:3px solid #c3ccd8}.ai-panel h4{margin:.9rem 0 .25rem}
+#ai-admin label:has(>input[type=checkbox]){display:flex;align-items:center;gap:.6rem}#ai-admin input[type=checkbox]{width:1.2rem;height:1.2rem;flex:none}

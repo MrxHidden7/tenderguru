@@ -35,7 +35,7 @@ class Award(BaseModel):
 
 def initialize_awards(db):
     db.execute('CREATE TABLE IF NOT EXISTS awards (id TEXT PRIMARY KEY, data TEXT NOT NULL)')
-    seeds = json.loads((ROOT / 'data/awards.json').read_text())
+    seeds = json.loads((ROOT / 'data/awards.json').read_text(encoding='utf-8'))
     for row in seeds:
         current = db.execute('SELECT data FROM awards WHERE id=?', (row['id'],)).fetchone()
         if current is None:
@@ -63,3 +63,17 @@ def find_awards(q='', district='', department='', category='', limit=100):
         if all(term in searchable for term in terms):
             matches.append(row)
     return sorted(matches, key=lambda row: (row['awarded'] or '', row['id']), reverse=True)[:limit]
+
+
+# ---------------------------------------------------------------- awards recorded from official award notices
+
+NOTICE_PREFIX = 'notice-'
+
+
+def award_from_notice(tender, contractor, department, category, amount=None, awarded=None):
+    """Build an Award whose source is the official award notice itself. The operator supplies what the notice says."""
+    if tender.get('notice_type') != 'Award notice':
+        raise ValueError('Only an official award notice can be recorded as an award.')
+    return Award(id=NOTICE_PREFIX + tender['id'], contractor=contractor, title=tender['title'][:240],
+                 reference=(tender.get('reference') or tender['title'])[:240], district=tender['district'], department=department,
+                 category=category, awarded=awarded, amount=amount, source=tender['document'])
