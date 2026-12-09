@@ -1,0 +1,350 @@
+import hashlib
+import hmac
+import json
+import os
+import secrets
+import sqlite3
+import time
+from datetime import date, datetime, timedelta, timezone
+from contextlib import asynccontextmanager
+from typing import Literal
+
+from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from decimal import Decimal
+
+from pydantic import BaseModel, Field, StringConstraints
+from typing_extensions import Annotated
+
+from .assistant import ask_claude, scoped_records
+from .awards import Award, find_awards
+from .import_bankura import parse, store_rows
+from .catalog import ROOT, DISTRICTS, DEPARTMENTS, SOURCE, connect, decorate, initialize, today
+
+
+@asynccontextmanager
+async def lifespan(app):
+    initialize()
+    yield
+
+
+app = FastAPI(title='TenderGuru API', lifespan=lifespan)
+web = ROOT / 'apps/web'
+app.mount('/assets', StaticFiles(directory=web), name='assets')
+
+
+def digest(value):
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def user(request):
+    token = request.cookies.get('tg_session')
+    if not token:
+        return None
+    with connect() as db:
+        return db.execute('SELECT u.id,u.email FROM sessions s JOIN users u ON u.id=s.user_id '
+                          'WHERE s.digest=? AND s.expires>?', (digest(token), int(time.time()))).fetchone()
+
+
+def current_user(request):
+    found = user(request)
+    if not found:
+        raise HTTPException(401, 'Sign in to access saved tenders.')
+    return found
+
+
+def password_hash(password, salt):
+    return hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=2**15, r=8, p=1,
+                          maxmem=64 * 1024**2).hex()
+
+
+class Credentials(BaseModel):
+    email: Annotated[str, StringConstraints(strip_whitespace=True, max_length=254, pattern=r'^[^\s@]+@[^\s@]+\.[^\s@]+$')]
+    password: Annotated[str, StringConstraints(min_length=12, max_length=128)]
+
+
+@app.middleware('http')
+async def security_headers(request, call_next):
+    if request.method in {'POST', 'PUT', 'DELETE'}:
+        origin = request.headers.get('origin')
+        expected = os.environ.get('TENDERGURU_ORIGIN', str(request.base_url).rstrip('/'))
+        if origin and origin != expected:
+            return Response(status_code=403)
+    response = await call_next(request)
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
+    response.headers['Content-Security-Policy'] = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    if request.url.path.startswith('/api/'):
+        response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
+@app.get('/awards')
+@app.get('/assistant')
+@app.get('/admin')
+@app.get('/')
+@app.get('/tenders/{tender_id}')
+def page(tender_id: str | None = None):
+    status = 200
+    if tender_id is not None:
+        with connect() as db:
+            if db.execute('SELECT 1 FROM tenders WHERE id=?', (tender_id,)).fetchone() is None:
+                status = 404
+    return FileResponse(web / 'index.html', status_code=status)
+
+
+@app.get('/api/health')
+def health():
+    with connect() as db:
+        db.execute('SELECT 1').fetchone()
+    return {'status': 'ok'}
+
+
+@app.get('/api/metadata')
+def metadata():
+    return {'districts': DISTRICTS, 'departments': DEPARTMENTS,
+            'source': SOURCE, 'snapshot': '2026-12-09'}
+
+
+@app.get('/api/tenders')
+def tenders(request: Request, q: str = '', district: str = '', department: str = '',
+            status: Literal['', 'Open', 'Upcoming', 'Closed', 'Cancellation notice', 'Corrigendum'] = '', saved: bool = False,
+            sort: Literal['closing', 'latest'] = 'closing',
+            closes_from: date | None = None, closes_to: date | None = None,
+            budget_min: Annotated[Decimal | None, Query(ge=0, le=10**15)] = None,
+            budget_max: Annotated[Decimal | None, Query(ge=0, le=10**15)] = None,
+            budget_type: Literal['', 'official', 'estimated', 'missing'] = ''):
+    if ((closes_from and closes_to and closes_from > closes_to)
+            or (budget_min is not None and budget_max is not None and budget_min > budget_max)):
+        raise HTTPException(422, 'The minimum filter value must be at or below the maximum.')
+    account = current_user(request) if saved else None
+    with connect() as db:
+        if account:
+            records = db.execute('SELECT t.data FROM tenders t JOIN saved s ON t.id=s.tender_id WHERE s.user_id=?', (account[0],))
+        else:
+            records = db.execute('SELECT data FROM tenders')
+        rows = [decorate(json.loads(row[0])) for row in records]
+    terms = q.casefold().split()
+    results = []
+    for row in rows:
+        if (district and row['district'].casefold() != district.casefold() or department and row['department'].casefold() != department.casefold()
+                or status and row['status'] != status):
+            continue
+        closes = date.fromisoformat(row['closes'])
+        if (closes_from and closes < closes_from) or (closes_to and closes > closes_to):
+            continue
+        budget = row['budget']
+        if budget_type and budget['label'] != {'official':'Official Budget',
+                                                'estimated':'Estimated Budget',
+                                                'missing':'Budget Not Disclosed'}[budget_type]:
+            continue
+        if budget_min is not None or budget_max is not None:
+            if budget['amount'] is None:
+                continue
+            amount = Decimal(budget['amount'])
+            if (budget_min is not None and amount < budget_min) or (budget_max is not None and amount > budget_max):
+                continue
+        searchable = ' '.join(row[key] for key in ('title', 'reference', 'department', 'district')).casefold()
+        if all(term in searchable for term in terms):
+            results.append(row)
+    key = 'opens' if sort == 'latest' else 'closes'
+    return sorted(results, key=lambda row: (row[key], row['id']), reverse=sort == 'latest')
+
+
+@app.get('/api/tenders/{tender_id}')
+def tender(tender_id: str):
+    with connect() as db:
+        result = db.execute('SELECT data FROM tenders WHERE id=?', (tender_id,)).fetchone()
+    if not result:
+        raise HTTPException(404, 'Tender not found.')
+    return decorate(json.loads(result[0]))
+
+
+@app.get('/api/session')
+def session(request: Request):
+    account = user(request)
+    return {'email': account[1] if account else None, 'admin': bool(account and is_admin(account[0]))}
+
+
+@app.post('/api/session/{action}')
+def authenticate(action: Literal['signup', 'login'], body: Credentials, response: Response):
+    email = body.email.casefold()
+    with connect() as db:
+        if action == 'signup':
+            salt = secrets.token_hex(16)
+            value = salt + ':' + password_hash(body.password, salt)
+            try:
+                account_id = db.execute('INSERT INTO users(email,password) VALUES (?,?)', (email,value)).lastrowid
+            except sqlite3.IntegrityError:
+                raise HTTPException(409, 'Account already exists.')
+        else:
+            row = db.execute('SELECT id,password FROM users WHERE email=?', (email,)).fetchone()
+            salt, expected = row[1].split(':') if row else ('00' * 16, '00' * 64)
+            if not hmac.compare_digest(password_hash(body.password, salt), expected) or not row:
+                raise HTTPException(401, 'Email or password is incorrect.')
+            account_id = row[0]
+        token = secrets.token_urlsafe(32)
+        now = int(time.time())
+        db.execute('DELETE FROM sessions WHERE expires<=?', (now,))
+        db.execute('INSERT INTO sessions VALUES (?,?,?)', (digest(token), account_id, now + 86400))
+    response.set_cookie('tg_session', token, max_age=86400, httponly=True, samesite='lax',
+                        secure=os.environ.get('TENDERGURU_SECURE_COOKIE') == '1')
+    return {'email': email}
+
+
+@app.delete('/api/session')
+def logout(request: Request, response: Response):
+    token = request.cookies.get('tg_session')
+    if token:
+        with connect() as db:
+            db.execute('DELETE FROM sessions WHERE digest=?', (digest(token),))
+    response.delete_cookie('tg_session')
+    return {'email': None}
+
+
+@app.put('/api/saved/{tender_id}')
+def save_tender(tender_id: str, request: Request):
+    account = current_user(request)
+    tender(tender_id)
+    with connect() as db:
+        db.execute('INSERT OR IGNORE INTO saved VALUES (?,?)', (account[0], tender_id))
+    return {'saved': True}
+
+
+@app.delete('/api/saved/{tender_id}')
+def unsave_tender(tender_id: str, request: Request):
+    account = current_user(request)
+    with connect() as db:
+        db.execute('DELETE FROM saved WHERE user_id=? AND tender_id=?', (account[0], tender_id))
+    return {'saved': False}
+
+
+def is_admin(user_id):
+    with connect() as db:
+        return db.execute('SELECT 1 FROM admins WHERE user_id=?', (user_id,)).fetchone() is not None
+
+
+def operator(request):
+    account = current_user(request)
+    if not is_admin(account[0]):
+        raise HTTPException(403, 'Operator access is required.')
+    return account
+
+
+@app.get('/api/awards')
+def award_directory(q: str = '', district: str = '', department: str = '', category: str = ''):
+    return find_awards(q, district, department, category)
+
+
+class AwardQuestion(BaseModel):
+    question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=800)]
+    scope: Literal['awards', 'tenders'] = 'awards'
+    tender_id: str = Field(default='', max_length=30)
+    district: str = Field(default='', max_length=100)
+    department: str = Field(default='', max_length=150)
+
+
+@app.post('/api/assistant')
+def ask(body: AwardQuestion, request: Request):
+    account = current_user(request)
+    rows = scoped_records(body.question, body.district, body.department, body.scope, body.tender_id)
+    if not rows:
+        return {'answer': f'No verified {body.scope} match those filters in the current catalogue.', 'evidence': []}
+    if body.scope == 'tenders' and body.tender_id:
+        return ask_claude(body.question, rows, account[0], document=rows[0]['document'])
+    return ask_claude(body.question, rows, account[0])
+
+
+class BankuraImport(BaseModel):
+    html: str = Field(min_length=1, max_length=1_000_000)
+    checked: date
+
+
+class AwardImport(BaseModel):
+    awards: list[Award] = Field(min_length=1, max_length=250)
+
+
+def audit_import(db, kind, count, user_id):
+    db.execute('INSERT INTO import_log(kind,imported_at,records,user_id) VALUES (?,?,?,?)',
+               (kind, datetime.now(timezone.utc).isoformat(), count, user_id))
+
+
+@app.get('/api/admin/sources')
+def sources(request: Request):
+    operator(request)
+    with connect() as db:
+        counts = {table: db.execute(query).fetchone()[0] for table, query in {
+            'tenders': 'SELECT COUNT(*) FROM tenders',
+            'awards': 'SELECT COUNT(*) FROM awards',
+        }.items()}
+        runs = db.execute('SELECT district,checked_at,records,error FROM source_runs ORDER BY id DESC LIMIT 20').fetchall()
+        logs = db.execute('SELECT kind, imported_at, records FROM import_log ORDER BY id DESC LIMIT 20').fetchall()
+    registry = json.loads((ROOT / 'data/sources.json').read_text())
+    return {'counts': counts, 'registry': registry,
+            'syncs': [dict(district=d, checked_at=t, records=n, error=e) for d,t,n,e in runs],
+            'imports': [dict(kind=kind, imported_at=timestamp, records=count)
+                                         for kind, timestamp, count in logs]}
+
+
+@app.post('/api/admin/bankura')
+def import_notices(body: BankuraImport, request: Request):
+    account = operator(request)
+    try:
+        rows = parse(body.html.encode(), body.checked)
+    except (ValueError, TypeError, SyntaxError) as error:
+        raise HTTPException(422, 'The capture did not contain a valid Bankura tender table.') from error
+    with connect() as db:
+        db.execute('BEGIN IMMEDIATE')
+        store_rows(db, rows)
+        audit_import(db, 'Bankura notices', len(rows), account[0])
+    return {'records': len(rows)}
+
+
+@app.post('/api/admin/awards')
+def import_awards(body: AwardImport, request: Request):
+    account = operator(request)
+    if len({award.id for award in body.awards}) != len(body.awards):
+        raise HTTPException(422, 'Award IDs must be unique within an import.')
+    with connect() as db:
+        db.executemany('INSERT INTO awards VALUES (?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data',
+                       [(award.id, award.model_dump_json()) for award in body.awards])
+        audit_import(db, 'Contract awards', len(body.awards), account[0])
+    return {'records': len(body.awards)}
+
+
+@app.get('/api/deadlines')
+def deadline_alerts(request: Request):
+    account = current_user(request)
+    first_day = today()
+    last_day = first_day + timedelta(days=7)
+    with connect() as db:
+        records = db.execute('SELECT t.data FROM tenders t JOIN saved s ON t.id=s.tender_id WHERE s.user_id=?',
+                             (account[0],))
+        results = []
+        for (data,) in records:
+            row = json.loads(data)
+            due = date.fromisoformat(row['closes'])
+            if first_day <= due <= last_day and row.get('notice_type', 'Tender notice') == 'Tender notice':
+                results.append(decorate(row))
+    return sorted(results, key=lambda row: (row['closes'], row['id']))
+
+
+@app.get('/api/calendar/{tender_id}')
+def calendar_file(tender_id: str):
+    row = tender(tender_id)
+
+    def safe(value):
+        return value.replace('\\', '\\\\').replace(';', '\\;').replace(',', '\\,').replace('\r\n', '\n').replace('\r', '\n').replace('\n', '\\n')
+
+    lines = [
+        'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//TenderGuru//Tender deadlines//EN',
+        'BEGIN:VEVENT', 'UID:' + safe(row['id']) + '@tenderguru',
+        'DTSTAMP:' + datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ'),
+        'DTSTART;VALUE=DATE:' + date.fromisoformat(row['closes']).strftime('%Y%m%d'),
+        'SUMMARY:' + safe('Listing closes: ' + row['title']),
+        'DESCRIPTION:' + safe('Confirm actual bid submission time in the official notice.'),
+        'URL:' + row['document'], 'END:VEVENT', 'END:VCALENDAR', '',
+    ]
+    return Response('\r\n'.join(lines), media_type='text/calendar',
+                    headers={'Content-Disposition': 'attachment; filename="tender-deadline.ics"'})
