@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = 'https://bankura.gov.in/notice_category/tenders/'
 DISTRICTS = sorted(('Alipurduar;Bankura;Birbhum;Cooch Behar;Dakshin Dinajpur;Darjeeling;Hooghly;Howrah;Jalpaiguri;Jhargram;Kalimpong;Kolkata;Malda;Murshidabad;Nadia;North 24 Parganas;Paschim Bardhaman;Paschim Medinipur;Purba Bardhaman;Purba Medinipur;Purulia;South 24 Parganas;Uttar Dinajpur').split(';'))
-DEPARTMENTS = json.loads((ROOT / 'data/departments.json').read_text())
+DEPARTMENTS = json.loads((ROOT / 'data/departments.json').read_text(encoding='utf-8'))
 
 def today():
     return datetime.now(ZoneInfo('Asia/Kolkata')).date()
@@ -17,7 +17,7 @@ def today():
 from .budget import budget  # noqa: E402,F401  (kept importable from catalog)
 
 def snapshot():
-    raw = json.loads((ROOT / 'data/bankura.json').read_text())
+    raw = json.loads((ROOT / 'data/bankura.json').read_text(encoding='utf-8'))
     base = 'https://cdn.s3waas.gov.in/s38e82ab7243b7c66d768f1b8ce1c967eb/uploads/2026/12/'
     return [dict(id=doc, authority=authority, reference=reference, opens=start, closes=end,
                  department=department, district='Bankura', document=base + doc + '.pdf',
@@ -47,6 +47,10 @@ def initialize():
         db.executemany('INSERT OR IGNORE INTO tenders VALUES (?,?)',
                        [(row['id'], json.dumps(row)) for row in snapshot()])
         initialize_awards(db)
+        from .contractors import initialize_contractors
+        from .pipeline import initialize_pipeline
+        initialize_pipeline(db)
+        initialize_contractors(db)
 
 def decorate(row):
     current = today()

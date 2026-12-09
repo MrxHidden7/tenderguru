@@ -8,7 +8,7 @@
 </head>
 <body>
 <header><nav class="wrap"><a class="brand" href="/"><span class="mark" aria-hidden="true">T</span>TenderGuru</a>
-<div class="nav-actions"><a class="button" href="/workspace">My workspace</a><a class="button" href="/awards">Previous winners</a><a class="button" href="/assistant">Ask TenderGuru</a><a id="admin-link" class="button" href="/admin" hidden>Admin</a><button id="theme" aria-label="Toggle colour theme">Theme</button><button id="account" class="primary">Sign in</button></div></nav></header>
+<div class="nav-actions"><a class="button" href="/workspace">My workspace</a><a class="button" href="/contractors">Contractors</a><a class="button" href="/awards">Previous winners</a><a class="button" href="/assistant">Ask TenderGuru</a><a id="admin-link" class="button" href="/admin" hidden>Admin</a><button id="theme" aria-label="Toggle colour theme">Theme</button><button id="account" class="primary">Sign in</button></div></nav></header>
 <main>
 <section class="hero"><div class="wrap"><p class="eyebrow">WEST BENGAL PROCUREMENT</p><h1>Find your next<br>tender.</h1>
 <p class="subtitle">Search tender notices, open official documents, and share opportunities with your team.</p></div></section>
@@ -41,6 +41,19 @@
 <div id="results" class="results"></div>
 </section>
 <section id="detail" hidden></section>
+<section id="contractors-page" class="panel" hidden>
+<h2>Contractors</h2>
+<p class="source">Contractors identified from published award records in this catalogue. Award values are published contract values, not company revenue. Coverage is limited to the records listed under Previous winners.</p>
+<form id="contractors-form" class="stack">
+<label>Search contractors<input name="q" type="search" maxlength="150" placeholder="Name or work description"></label>
+<div class="directory-filters">
+<label>Project district<select name="district" id="contractor-district"><option value="">All districts</option></select></label>
+<label>Department<select name="department" id="contractor-department"><option value="">All departments</option></select></label>
+<label>Minimum awards<input name="min_awards" type="number" min="1" max="1000" value="1"></label>
+<label><input name="has_contact" type="checkbox" value="true"> Public business contact available</label>
+</div><button class="primary">Find contractors</button>
+</form><p id="contractor-count" role="status"></p><div id="contractor-results" class="results"></div>
+</section>
 <section id="awards-page" class="panel" hidden>
 <h2>Previous tender winners</h2>
 <p class="source">Contract awards with source links. Coverage includes selected published ADB records.</p>
@@ -63,7 +76,13 @@
 </section>
 <section id="workspace-page" class="panel" hidden><h2>My workspace</h2><p id="workspace-status" role="status"></p><div id="workspace-content" hidden>
 <form id="company-form" class="stack"><h3>Company profile</h3><label>Company name<input name="name" required maxlength="180"></label><label>District<input name="district" maxlength="100"></label><label>Work categories<input name="trades" maxlength="500"></label><button class="primary">Save profile</button></form>
-<h3>My bids</h3><div id="bid-list" class="results"></div></div></section>
+<h3>Bid pipeline</h3>
+<form id="stage-form" class="stack"><label>Add a custom stage<input name="name" maxlength="40" placeholder="e.g. Awaiting EMD" required></label><button>Add stage</button></form>
+<div id="bid-list" class="results"></div>
+<h3>Saved contractors</h3><div id="saved-contractors" class="results"></div>
+<h3>Calendar</h3><p class="source">Dates come from tender listings, which carry a closing date but no closing time. Confirm submission times in the official notice.</p>
+<p><a class="button" href="/api/calendar.ics" download>Download calendar (.ics)</a></p>
+<ul id="calendar-list"></ul><h3>Reminders</h3><ul id="reminder-list"></ul></div></section>
 <section id="admin-page" class="panel" hidden>
 <h2>Source management</h2><p id="admin-status" role="status"></p>
 <div id="admin-tools" hidden><div class="directory-filters">

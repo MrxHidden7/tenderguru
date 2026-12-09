@@ -23,6 +23,7 @@ from .assistant import ask_claude, scoped_records
 from .awards import Award, find_awards
 from .import_bankura import parse, store_rows
 from .budget import budget as compute_budget
+from . import contractors, pipeline
 from .sharing import FORMATS, MAX_BULK, PUBLIC_FIELDS, bulk_text, channels, share_text, short_date
 from .registry import (CATEGORIES, DISTRICT_REGISTRY, HIERARCHY, SOURCES, coverage_summary, resolve_district)
 from .catalog import ROOT, DISTRICTS, DEPARTMENTS, SOURCE, connect, decorate, initialize, today
@@ -100,6 +101,13 @@ def page(request: Request, tender_id: str | None = None):
         return FileResponse(web / 'index.html', status_code=404)
     return HTMLResponse(with_social_tags((web / 'index.html').read_text(encoding='utf-8'),
                                          decorate(json.loads(found[0])), public_base(request)))
+
+
+@app.get('/contractors')
+@app.get('/contractors/{contractor_id}')
+def contractor_page(contractor_id: str | None = None):
+    missing = contractor_id is not None and contractor_id not in contractors.build_profiles()
+    return FileResponse(web / 'index.html', status_code=404 if missing else 200)
 
 
 def public_base(request):
@@ -405,7 +413,7 @@ def sources(request: Request):
         }.items()}
         runs = db.execute('SELECT district,checked_at,records,error FROM source_runs ORDER BY id DESC LIMIT 20').fetchall()
         logs = db.execute('SELECT kind, imported_at, records FROM import_log ORDER BY id DESC LIMIT 20').fetchall()
-    registry = json.loads((ROOT / 'data/sources.json').read_text())
+    registry = json.loads((ROOT / 'data/sources.json').read_text(encoding='utf-8'))
     return {'counts': counts, 'registry': registry,
             'syncs': [dict(district=d, checked_at=t, records=n, error=e) for d,t,n,e in runs],
             'imports': [dict(kind=kind, imported_at=timestamp, records=count)
@@ -501,14 +509,210 @@ def update_profile(request: Request, body: CompanyProfile):
 
 
 class BidStage(BaseModel):
-    stage: Literal['Considering','Preparing','Submitted','Won','Lost']
+    stage: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
 
 
 @app.put('/api/workspace/bids/{tender_id}')
 def set_stage(request: Request, tender_id: str, body: BidStage):
+    """Original stage endpoint, kept for the existing workspace page."""
     uid = current_user(request)[0]
     tender(tender_id)
     with connect() as db:
-        db.execute('INSERT INTO bids VALUES (?,?,?) ON CONFLICT(user_id,tender_id) DO UPDATE SET stage=excluded.stage',
-                   (uid,tender_id,body.stage))
+        try:
+            pipeline.update_bid(db, uid, tender_id, stage=body.stage)
+        except ValueError as error:
+            raise HTTPException(422, str(error))
     return body
+
+
+class BidUpdate(BaseModel):
+    stage: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)] | None = None
+    priority: str | None = None
+    internal_deadline: date | None = None
+    clear_deadline: bool = False
+    note: Annotated[str, StringConstraints(max_length=2000)] | None = None
+
+
+@app.get('/api/pipeline')
+def pipeline_board(request: Request):
+    uid = current_user(request)[0]
+    with connect() as db:
+        return pipeline.board(db, uid, decorate, json.loads)
+
+
+@app.put('/api/pipeline/{tender_id}')
+def pipeline_update(tender_id: str, body: BidUpdate, request: Request):
+    uid = current_user(request)[0]
+    if not body.model_fields_set:
+        raise HTTPException(422, 'Provide a stage, priority, internal deadline or note.')
+    tender(tender_id)
+    with connect() as db:
+        try:
+            pipeline.update_bid(db, uid, tender_id, body.stage, body.priority, body.internal_deadline,
+                                body.note, body.clear_deadline)
+        except ValueError as error:
+            raise HTTPException(422, str(error))
+    return {'saved': True}
+
+
+@app.get('/api/pipeline/{tender_id}/activity')
+def pipeline_activity(tender_id: str, request: Request):
+    uid = current_user(request)[0]
+    with connect() as db:
+        return pipeline.activity(db, uid, tender_id)
+
+
+class StageName(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
+
+
+@app.post('/api/pipeline/stages')
+def pipeline_add_stage(body: StageName, request: Request):
+    uid = current_user(request)[0]
+    with connect() as db:
+        try:
+            return {'name': pipeline.add_stage(db, uid, body.name)}
+        except ValueError as error:
+            raise HTTPException(422, str(error))
+
+
+@app.delete('/api/pipeline/stages/{name}')
+def pipeline_remove_stage(name: str, request: Request):
+    uid = current_user(request)[0]
+    with connect() as db:
+        try:
+            if not pipeline.remove_stage(db, uid, name):
+                raise HTTPException(404, 'Custom stage not found.')
+        except ValueError as error:
+            raise HTTPException(409, str(error))
+    return {'removed': name}
+
+
+@app.get('/api/calendar')
+def calendar_events(request: Request, start: date | None = None, end: date | None = None):
+    uid = current_user(request)[0]
+    if start and end and start > end:
+        raise HTTPException(422, 'Start must be on or before end.')
+    with connect() as db:
+        events = pipeline.calendar_events(db, uid, decorate, json.loads, start, end)
+    return {'events': events, 'reminders': pipeline.reminders(events, today()),
+            'notes': ['Listings carry a closing date but no closing time, so reminders are date-based.',
+                      'Confirm the actual submission time in the official notice.']}
+
+
+@app.get('/api/calendar.ics')
+def calendar_feed(request: Request):
+    uid = current_user(request)[0]
+    with connect() as db:
+        events = pipeline.calendar_events(db, uid, decorate, json.loads)
+    return Response(pipeline.to_ics(events), media_type='text/calendar',
+                    headers={'Content-Disposition': 'attachment; filename="tenderguru-calendar.ics"'})
+
+
+@app.get('/api/contractors')
+def contractor_search(q: Annotated[str, Query(max_length=150)] = '', district: str = '', department: str = '',
+                      category: str = '', min_awards: Annotated[int, Query(ge=1, le=1000)] = 1,
+                      has_email: bool = False, has_website: bool = False, has_contact: bool = False,
+                      limit: Annotated[int, Query(ge=1, le=100)] = 50):
+    return contractors.find_contractors(q, district, department, category, min_awards,
+                                        has_email, has_website, has_contact, limit)
+
+
+@app.get('/api/contractors/compare')
+def contractor_compare(ids: str):
+    wanted = list(dict.fromkeys(part for part in ids.split(',') if part))
+    if not 2 <= len(wanted) <= 5:
+        raise HTTPException(422, 'Choose between 2 and 5 contractors to compare.')
+    rows = contractors.compare(wanted)
+    if rows is None:
+        raise HTTPException(404, 'Contractor not found.')
+    return rows
+
+
+@app.get('/api/saved-contractors')
+def saved_contractors(request: Request):
+    uid = current_user(request)[0]
+    with connect() as db:
+        ids = [row[0] for row in db.execute('SELECT contractor_id FROM saved_contractors WHERE user_id=? ORDER BY contractor_id', (uid,))]
+    profiles = contractors.build_profiles()
+    return [contractors.summary(profiles[cid]) for cid in ids if cid in profiles]
+
+
+def load_contractor(contractor_id):
+    profile = contractors.build_profiles().get(contractor_id)
+    if profile is None:
+        raise HTTPException(404, 'Contractor not found.')
+    return profile
+
+
+@app.get('/api/contractors/{contractor_id}')
+def contractor_profile(contractor_id: str):
+    return load_contractor(contractor_id)
+
+
+@app.put('/api/saved-contractors/{contractor_id}')
+def save_contractor(contractor_id: str, request: Request):
+    uid = current_user(request)[0]
+    load_contractor(contractor_id)
+    with connect() as db:
+        db.execute('INSERT OR IGNORE INTO saved_contractors VALUES (?,?)', (uid, contractor_id))
+    return {'saved': True}
+
+
+@app.delete('/api/saved-contractors/{contractor_id}')
+def unsave_contractor(contractor_id: str, request: Request):
+    uid = current_user(request)[0]
+    with connect() as db:
+        db.execute('DELETE FROM saved_contractors WHERE user_id=? AND contractor_id=?', (uid, contractor_id))
+    return {'saved': False}
+
+
+@app.get('/api/contractors/{contractor_id}/share')
+def contractor_share(contractor_id: str, request: Request):
+    profile = load_contractor(contractor_id)
+    base = public_base(request)
+    url = base + '/contractors/' + contractor_id
+    lines = ['TENDERGURU | CONTRACTOR PROFILE', 'Contractor: ' + profile['name'],
+             f"Published awards: {profile['award_count']}"]
+    if profile['departments']:
+        lines.append('Departments: ' + ', '.join(profile['departments']))
+    if profile['project_districts']:
+        lines.append('Project districts: ' + ', '.join(profile['project_districts']))
+    lines += ['View Profile:', url, 'Shared via TenderGuru']
+    text = '\n'.join(lines)
+    return {'text': text, 'url': url, 'channels': channels(text, url, 'TenderGuru contractor profile')}
+
+
+class CorrectionRequest(BaseModel):
+    kind: Literal['correction', 'removal']
+    field: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+    message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=5, max_length=1000)]
+
+
+@app.post('/api/contractors/{contractor_id}/corrections')
+def contractor_correction(contractor_id: str, body: CorrectionRequest, request: Request):
+    uid = current_user(request)[0]
+    load_contractor(contractor_id)
+    with connect() as db:
+        open_count = db.execute("SELECT COUNT(*) FROM contractor_corrections WHERE user_id=? AND status='open'", (uid,)).fetchone()[0]
+        if open_count >= 10:
+            raise HTTPException(429, 'You have 10 open requests. Wait for review before sending more.')
+        db.execute('INSERT INTO contractor_corrections (user_id,contractor_id,kind,field,message,created_at) VALUES (?,?,?,?,?,?)',
+                   (uid, contractor_id, body.kind, body.field, body.message,
+                    datetime.now(timezone.utc).isoformat(timespec='seconds')))
+    return {'received': True}
+
+
+@app.get('/api/admin/corrections')
+def admin_corrections(request: Request):
+    operator(request)
+    with connect() as db:
+        rows = db.execute('SELECT id,contractor_id,kind,field,message,status,created_at FROM contractor_corrections ORDER BY id DESC LIMIT 200').fetchall()
+    keys = ('id', 'contractor_id', 'kind', 'field', 'message', 'status', 'created_at')
+    return [dict(zip(keys, row)) for row in rows]
+
+
+@app.get('/api/admin/contractor-duplicates')
+def admin_duplicates(request: Request):
+    operator(request)
+    return contractors.possible_duplicates(contractors.build_profiles())

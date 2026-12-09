@@ -45,3 +45,15 @@ Implemented and tested (53 unit tests pass; fixture-based; web UI checked once b
 - Web cards: WhatsApp, Share (native share sheet, copy fallback), Copy link, Copy summary.
 
 Not done: share PDF, share image card, QR codes, og:image previews, App Links and Universal Links, a share panel and bulk-share UI, category and eligibility filters, and mobile share changes. EMD, fee and duration are shown only when a record carries them; the current Bankura listing records have none, so the EMD filters match nothing until an adapter supplies those fields. Node.js is not installed here, so apps/web/app.js was not syntax-checked with node --check.
+
+## Stage 3: contractors, bid pipeline, calendar (branch claude/changes)
+
+Implemented and tested (80 unit tests pass on Windows with and without UTF-8 mode; fixture-based; the new web pages were exercised once by hand in a browser against a local server with the 5 seeded ADB award records):
+- services/api/contractors.py: contractor profiles derived from published award records. Identity is an exact match on a normalised legal name (Ltd and Limited, & and and). Similar names are listed for admin review and never merged. Values are summarised per currency and never added across currencies. Contacts appear only when the award record carries its own public source URL. No registered business district is stored because the sources do not publish one.
+- API: /api/contractors (search and filters), /api/contractors/{id}, /api/contractors/compare (2 to 5), saved contractors, /api/contractors/{id}/share, correction and removal requests (sign-in required, 10 open per user), admin views /api/admin/corrections and /api/admin/contractor-duplicates.
+- services/api/pipeline.py: 13 default stages plus up to 10 custom stages per user, priority, internal deadline, private note, activity history. /api/pipeline endpoints. The original /api/workspace/bids endpoint still works; first-version stages show as Legacy.
+- Calendar: /api/calendar (events and date-based reminders at 7, 3, 2 and 1 days) and /api/calendar.ics. Listings carry no closing time, so hour-level reminders are not offered.
+- Web: Contractors search and profile pages, save and share, correction form, workspace pipeline cards, custom stage form, saved contractors, calendar and reminders.
+- Fixed: data files were read without UTF-8, which corrupted characters such as the middle dot on Windows. A database created before this fix keeps the corrupted text in its stored award rows; delete the local database file to reseed.
+
+Not done: contractor comparison page, drag-and-drop Kanban, team assignments and comments, attachments, bulk actions, document checklists, notification delivery (reminders are listed, not sent), contractor image/PDF share, contractor filters beyond district, department, category, minimum awards and contact availability, and a registered-district field. Contractors come only from 5 seeded ADB award records; no West Bengal PWD award data is loaded, so questions such as PWD contractors in Bankura cannot be answered yet.

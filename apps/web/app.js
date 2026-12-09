@@ -2,16 +2,19 @@ const el = id => document.getElementById(id);
 let currentTab = 'browse';
 let account = null;
 let savedIds = new Set();
+let savedContractorIds = new Set();
 let formMode = 'login';
 let loadVersion = 0;
 let toastTimer;
 const formatter = new Intl.NumberFormat('en-IN', {style:'currency', currency:'INR', maximumFractionDigits:2});
 const dateFormat = new Intl.DateTimeFormat('en-IN', {day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
 const dateText = date => dateFormat.format(new Date(date + 'T00:00:00Z'));
-const activePage = {'/workspace':'workspace','/awards':'awards','/assistant':'assistant','/admin':'admin'}[window.location.pathname];
+const activePage = {'/workspace':'workspace','/awards':'awards','/assistant':'assistant','/admin':'admin','/contractors':'contractors'}[window.location.pathname];
+const contractorId = window.location.pathname.match(/^\/contractors\/([^/]+)$/)?.[1];
+if (contractorId) document.body.classList.add('inner-page');
 if (activePage) {
   document.body.classList.add('inner-page');
-  document.title = {workspace:'My workspace', awards:'Previous winners', assistant:'Ask TenderGuru', admin:'Source management'}[activePage] + ' · TenderGuru';
+  document.title = {workspace:'My workspace', awards:'Previous winners', assistant:'Ask TenderGuru', admin:'Source management', contractors:'Contractors'}[activePage] + ' · TenderGuru';
 }
 const detailId = window.location.pathname.match(/^\/tenders\/([^/]+)$/)?.[1];
 if (detailId) document.body.classList.add('inner-page');
@@ -138,6 +141,13 @@ async function load() {
     if (activePage === 'awards') await loadAwards();
     if (activePage === 'workspace') await loadWorkspace();
     if (activePage === 'admin') await loadAdmin();
+    if (activePage === 'contractors') await loadContractors();
+    return;
+  }
+  if (contractorId) {
+    el('explore').hidden = true;
+    el('detail').hidden = false;
+    await loadContractorDetail();
     return;
   }
   const version = ++loadVersion;
@@ -173,6 +183,7 @@ async function refreshAccount() {
   el('admin-link').hidden = !session.admin;
   el('account').textContent = account ? 'Sign out' : 'Sign in';
   savedIds = new Set(account ? (await api('/tenders?saved=true')).map(row => row.id) : []);
+  savedContractorIds = new Set(account ? (await api('/saved-contractors')).map(row => row.id) : []);
 }
 function selection(tab) {
   currentTab = tab;
@@ -221,10 +232,211 @@ const theme = document.documentElement.dataset;
 theme.theme = localStorage.getItem('theme') || 'light';
 el('theme').onclick = () => { theme.theme = theme.theme === 'dark' ? 'light' : 'dark'; localStorage.setItem('theme', theme.theme); };
 
+const currencyText = (amount, currency) => new Intl.NumberFormat('en-IN', {
+  style: 'currency', currency, currencyDisplay: 'code'
+}).format(amount);
+function valueText(values) {
+  const parts = Object.entries(values).map(([currency, value]) =>
+    currencyText(value.total, currency) + ' across ' + value.count + (value.count === 1 ? ' award' : ' awards'));
+  return parts.length ? 'Published award value: ' + parts.join('; ') : 'Award value not published';
+}
+async function shareContractor(id) {
+  try {
+    const result = await api('/contractors/' + id + '/share');
+    if (navigator.share) {
+      try { await navigator.share({text: result.text, url: result.url}); }
+      catch (error) { if (error.name !== 'AbortError') throw error; }
+      return;
+    }
+    await navigator.clipboard.writeText(result.text);
+    announce('Contractor summary copied.');
+  } catch (error) { announce(error.message || 'Sharing failed. Copy the page address instead.'); }
+}
+function saveContractorButton(id) {
+  const save = button(savedContractorIds.has(id) ? 'Unsave' : 'Save', async () => {
+    if (!account) { el('auth').showModal(); return; }
+    save.disabled = true;
+    const wasSaved = savedContractorIds.has(id);
+    try {
+      await api('/saved-contractors/' + id, {method: wasSaved ? 'DELETE' : 'PUT'});
+      if (wasSaved) savedContractorIds.delete(id); else savedContractorIds.add(id);
+      save.textContent = wasSaved ? 'Save' : 'Unsave';
+      announce(wasSaved ? 'Contractor removed.' : 'Contractor saved.');
+    } catch (error) { announce(error.message); }
+    finally { save.disabled = false; }
+  });
+  return save;
+}
+function contractorCard(row) {
+  const card = node('article', null, 'card');
+  const title = node('h3');
+  title.append(link(row.name, '/contractors/' + row.id));
+  const actions = node('div', null, 'actions');
+  actions.append(link('View profile', '/contractors/' + row.id, 'button'), button('Share', () => shareContractor(row.id)), saveContractorButton(row.id));
+  card.append(node('span', row.award_count + (row.award_count === 1 ? ' published award' : ' published awards'), 'badge'), title,
+    node('p', row.departments.join(', '), 'meta'), node('p', 'Project districts: ' + row.project_districts.join(', '), 'meta'),
+    node('strong', valueText(row.values)),
+    node('p', row.contact_available ? 'Public business contact available' : 'Public business contact not available.', 'meta'), actions);
+  return card;
+}
+let contractorVersion = 0;
+async function loadContractors() {
+  const version = ++contractorVersion;
+  el('contractor-count').textContent = 'Searching…';
+  el('contractor-results').replaceChildren();
+  try {
+    const params = new URLSearchParams(new FormData(el('contractors-form')));
+    for (const [key, value] of [...params]) if (!value) params.delete(key);
+    const rows = await api('/contractors?' + params);
+    if (version !== contractorVersion) return;
+    el('contractor-count').textContent = rows.length + (rows.length === 1 ? ' contractor' : ' contractors');
+    el('contractor-results').replaceChildren(...(rows.length ? rows.map(contractorCard) :
+      [node('p', 'No contractors match these filters.', 'empty')]));
+  } catch (error) {
+    if (version === contractorVersion) el('contractor-count').textContent = error.message;
+  }
+}
+function correctionForm(id) {
+  const form = node('form', null, 'stack');
+  const kind = node('select');
+  kind.add(new Option('Correct this information', 'correction'));
+  kind.add(new Option('Remove this information', 'removal'));
+  const field = node('select');
+  for (const [value, text] of [['business_email','Business email'],['website','Website'],['name','Contractor name'],['award','An award record'],['other','Something else']]) field.add(new Option(text, value));
+  const message = node('textarea');
+  message.required = true; message.minLength = 5; message.maxLength = 1000;
+  const wrap = (text, input) => { const label = node('label', text); label.append(input); return label; };
+  const submit = node('button', 'Send request'); submit.className = 'primary';
+  form.append(wrap('Request type', kind), wrap('Concerning', field), wrap('Details', message), submit);
+  form.onsubmit = async event => {
+    event.preventDefault();
+    submit.disabled = true;
+    try {
+      await postJSON('/contractors/' + id + '/corrections', {kind: kind.value, field: field.value, message: message.value});
+      form.replaceWith(node('p', 'Request received. An operator will review it.', 'meta'));
+    } catch (error) { announce(error.message); submit.disabled = false; }
+  };
+  return form;
+}
+async function loadContractorDetail() {
+  const back = link('Back to contractors', '/contractors');
+  try {
+    const profile = await api('/contractors/' + contractorId);
+    document.title = profile.name + ' · TenderGuru';
+    const page = node('article', null, 'stack');
+    page.append(node('h2', profile.name));
+    if (profile.aliases.length) page.append(node('p', 'Also published as: ' + profile.aliases.join('; '), 'meta'));
+    page.append(node('p', profile.award_count + (profile.award_count === 1 ? ' published award' : ' published awards') +
+      (profile.earliest_award ? ' · ' + dateText(profile.earliest_award) + ' to ' + dateText(profile.latest_award) : ''), 'meta'),
+      node('p', 'Departments: ' + profile.departments.join(', '), 'meta'),
+      node('p', 'Project districts: ' + profile.project_districts.join(', ') + '. No registered business district is published in the sources.', 'meta'),
+      node('p', 'Work categories: ' + profile.categories.join(', '), 'meta'));
+    for (const [currency, value] of Object.entries(profile.values)) {
+      page.append(node('p', currency + ': total ' + currencyText(value.total, currency) + ' · average ' + currencyText(value.average, currency) +
+        ' · largest ' + currencyText(value.largest, currency) + ' (' + value.count + (value.count === 1 ? ' award' : ' awards') + ' with a published value)'));
+    }
+    if (profile.undisclosed_value_count) page.append(node('p', profile.undisclosed_value_count + ' award(s) have no published value.', 'meta'));
+    page.append(node('p', profile.note, 'meta'), node('h3', 'Public business contacts'));
+    if (profile.contacts.length) {
+      const list = node('ul');
+      for (const contact of profile.contacts) {
+        const item = node('li');
+        item.append(contact.type === 'email' ? link(contact.value, 'mailto:' + contact.value) : link(contact.value, contact.value),
+          document.createTextNode(' · '), link('source', contact.source));
+        list.append(item);
+      }
+      page.append(list);
+    } else page.append(node('p', 'Public business contact not available.', 'meta'));
+    page.append(node('h3', 'Published awards'));
+    const awards = node('div', null, 'results');
+    for (const award of profile.awards) {
+      const card = node('article', null, 'card');
+      card.append(node('h3', award.title), node('p', award.district + ' · ' + award.department + ' · ' + award.category, 'meta'),
+        node('p', award.reference + (award.awarded ? ' · ' + dateText(award.awarded) : ''), 'meta'),
+        node('strong', award.amount ? currencyText(award.amount, award.currency) : 'Award value not published'),
+        link('Published award source', award.source));
+      awards.append(card);
+    }
+    const actions = node('div', null, 'actions');
+    const correction = node('div');
+    actions.append(saveContractorButton(profile.id), button('Share', () => shareContractor(profile.id)),
+      button('Request correction or removal', () => {
+        if (!account) { el('auth').showModal(); return; }
+        correction.replaceChildren(correctionForm(profile.id));
+      }));
+    page.append(awards, actions, correction);
+    el('detail').replaceChildren(back, page);
+  } catch (error) { el('detail').replaceChildren(back, node('p', error.message)); }
+}
+el('contractors-form').onsubmit = event => { event.preventDefault(); loadContractors(); };
+
+function bidCard({tender, stage, priority, internal_deadline, note}, board) {
+  const card = node('article', null, 'card');
+  const stages = board.stages.filter(name => !name.startsWith('Legacy: '));
+  if (stage && !stages.includes(stage)) stages.push(stage);
+  const stageSelect = node('select');
+  const placeholder = new Option('Select stage', '');
+  placeholder.disabled = true;
+  stageSelect.add(placeholder);
+  for (const name of stages) stageSelect.add(new Option(name, name));
+  stageSelect.value = stage;
+  const prioritySelect = node('select');
+  for (const name of board.priorities) prioritySelect.add(new Option(name, name));
+  prioritySelect.value = priority;
+  const deadline = node('input');
+  deadline.type = 'date';
+  deadline.value = internal_deadline || '';
+  const noteBox = node('textarea');
+  noteBox.maxLength = 2000;
+  noteBox.value = note;
+  const wrap = (text, input) => { const label = node('label', text); label.append(input); return label; };
+  const save = button('Save bid details', async () => {
+    save.disabled = true;
+    try {
+      const body = {priority: prioritySelect.value, note: noteBox.value};
+      if (stageSelect.value) body.stage = stageSelect.value;
+      if (deadline.value) body.internal_deadline = deadline.value; else body.clear_deadline = true;
+      await api('/pipeline/' + tender.id, {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+      announce('Bid details saved.');
+      await loadCalendar();
+    } catch (error) { announce(error.message); }
+    finally { save.disabled = false; }
+  });
+  card.append(link(tender.title, '/tenders/' + tender.id), node('p', 'Stage, notes and deadlines are private to your account.', 'meta'),
+    wrap('Stage', stageSelect), wrap('Priority', prioritySelect), wrap('Internal deadline', deadline), wrap('Private note', noteBox), save);
+  return card;
+}
+async function loadSavedContractors() {
+  const rows = await api('/saved-contractors');
+  el('saved-contractors').replaceChildren(...(rows.length ? rows.map(contractorCard) :
+    [node('p', 'Save a contractor from the Contractors page to see it here.', 'empty')]));
+}
+async function loadCalendar() {
+  const data = await api('/calendar');
+  const labels = {listing_closes:'Listing closes', listing_opens:'Listing opens', internal_deadline:'Internal deadline'};
+  el('calendar-list').replaceChildren(...(data.events.length ? data.events.map(event => {
+    const item = node('li', dateText(event.date) + ' · ' + labels[event.type] + ': ');
+    item.append(link(event.title, '/tenders/' + event.tender_id));
+    return item;
+  }) : [node('li', 'Save a tender or add it to your pipeline to see its dates.')]));
+  el('reminder-list').replaceChildren(...(data.reminders.length ? data.reminders.map(reminder =>
+    node('li', dateText(reminder.remind_on) + ' · ' + reminder.days_before + (reminder.days_before === 1 ? ' day' : ' days') +
+      ' before the listing closes: ' + reminder.title)) : [node('li', 'No upcoming reminders.')]));
+}
+el('stage-form').onsubmit = async event => {
+  event.preventDefault();
+  try {
+    await postJSON('/pipeline/stages', Object.fromEntries(new FormData(event.target)));
+    event.target.reset();
+    announce('Stage added.');
+    await loadWorkspace();
+  } catch (error) { announce(error.message); }
+};
+
 async function start() {
   const [metadata, session] = await Promise.allSettled([api('/metadata'), refreshAccount()]);
   if (metadata.status === 'fulfilled') {
-    for (const [id, key] of [['district','districts'],['department','departments'],['award-district','districts'],['award-department','departments']]) {
+    for (const [id, key] of [['district','districts'],['department','departments'],['award-district','districts'],['award-department','departments'],['contractor-district','districts'],['contractor-department','departments']]) {
       for (const item of metadata.value[key]) el(id).add(new Option(item, item));
     }
   }
@@ -355,37 +567,17 @@ async function loadWorkspace() {
   }
   try {
     const data = await api('/workspace');
+    const board = await api('/pipeline');
     const selected = new URLSearchParams(location.search).get('tender');
-    if (selected && !data.bids.some(item => item.tender.id === selected)) {
-      data.bids.unshift({tender:await api('/tenders/' + encodeURIComponent(selected)), stage:''});
+    const entries = Object.values(board.columns).flat();
+    if (selected && !entries.some(item => item.tender.id === selected)) {
+      entries.unshift({tender:await api('/tenders/' + encodeURIComponent(selected)), stage:'', priority:'Normal', internal_deadline:null, note:''});
     }
     if (version !== loadVersion) return;
     for (const key of ['name','district','trades']) el('company-form').elements[key].value = data.profile[key] || '';
-    const cards = data.bids.map(({tender,stage}) => {
-      const card = node('article', null, 'card');
-      const label = node('label','Bid stage');
-      const select = node('select');
-      for (const value of ['','Considering','Preparing','Submitted','Won','Lost']) {
-        const option = new Option(value || 'Select stage',value);
-        option.disabled = !value;
-        select.add(option);
-      }
-      select.value = stage;
-      let previous = stage;
-      select.onchange = async () => {
-        select.disabled = true;
-        try {
-          await api('/workspace/bids/' + tender.id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({stage:select.value})});
-          previous = select.value;
-          announce('Bid stage saved.');
-        } catch(error) { select.value = previous; announce(error.message); }
-        finally { select.disabled = false; }
-      };
-      label.append(select);
-      card.append(link(tender.title,'/tenders/'+tender.id),label);
-      return card;
-    });
+    const cards = entries.map(entry => bidCard(entry, board));
     el('bid-list').replaceChildren(...(cards.length ? cards : [node('p','Open a tender and choose Open bid workspace to track it.')]));
+    await Promise.all([loadSavedContractors(), loadCalendar()]);
     el('workspace-content').hidden = false;
     el('workspace-status').textContent = '';
   } catch(error) { if (version === loadVersion) el('workspace-status').textContent = error.message; }
