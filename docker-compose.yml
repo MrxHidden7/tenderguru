@@ -1,0 +1,15 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - catalogue:/data
+    environment:
+      TENDERGURU_ORIGIN: ${TENDERGURU_ORIGIN:-http://127.0.0.1:8000}
+      TENDERGURU_SECURE_COOKIE: ${TENDERGURU_SECURE_COOKIE:-0}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      TENDERGURU_CLAUDE_MODEL: ${TENDERGURU_CLAUDE_MODEL:-}
+volumes:
+  catalogue:
