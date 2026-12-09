@@ -83,3 +83,26 @@ Not done: contractor comparison page, drag-and-drop Kanban, team assignments and
 - Bid-document checklist generation, bid/no-bid recommendation, competitor-aware insights, Hindi/Bengali output.
 - The older `/api/assistant` still uses its own call path and quota (`ai_usage`), not the new spend ledger.
 - Credentials are plain-text fields; no document upload or verification of the user's claims.
+
+
+## Stage 5 — Global AI chatbot with typed tools (verified with a scripted provider only)
+
+**Live Claude verification is PENDING** (no API key). The tool-use loop is tested against a scripted provider and a mocked SDK, not the real API. Check on first real run that Claude picks sensible tools, that replaying `response.content` between rounds is accepted, and that answers stay short.
+
+### Done
+- `services/api/chat.py`: Claude can only call 14 typed, read-only tools: `search_tenders`, `get_tender_details`, `get_tender_documents`, `compare_tenders`, `search_tender_awards`, `retrieve_award_evidence`, `search_contractors`, `get_contractor_profile`, `get_contractor_award_history`, `get_public_business_contacts`, `compare_contractors`, `get_department_statistics`, `get_district_statistics`, `get_source_coverage`. No SQL, shell, network or free-form query tool exists.
+- Every tool validates arguments (unknown keys, types, ranges, district and department resolved against the registries with aliases such as PWD), pages results (default 10, max 20) and caps result size. Tool errors go back to the model so it can correct itself.
+- Grounding enforced in code: citation numbers must match a tool call that ran; any email, phone number or link in the answer that no tool returned is replaced with "[removed: not in TenderGuru records]" and flagged. Tool results are passed as data and the system prompt says so.
+- Spend: each model call is reserved and settled on the Stage 4 ledger, so the daily USD cap and kill switch apply. A chat turn uses one of the user's daily calls however many tool rounds it needs. Max 6 tool rounds per turn.
+- `POST /api/chat` (sign-in required; history from the client, last 10 messages).
+- Web: the Ask TenderGuru page is now a chat with suggested questions, history kept for the browser session, expandable evidence (tool, arguments, result count, links to tenders and contractors), a New chat button. The nav link is the persistent entry point on every page.
+- The "10 PWD contractors in Bankura" case is tested at tool level with seeded award rows: unique contractors, capped at 10, sourced contacts only, "more available" flagged, and an explicit explanation when nothing matches.
+- 22 new tests (131 total passing).
+
+### Not done
+- With the data TenderGuru ships today there are no real Bankura PWD awards, so that question honestly returns nothing. Real answers need real award data.
+- No streaming, no saved server-side chat history, no save/share/export buttons inside chat answers, no structured tender cards or tables (answers are plain text plus links).
+- `search_tender_documents` (needs the document vault) is not built; `get_tender_documents` returns official links only.
+- Contacts are business emails and websites only; no phone numbers are held, so none can be given.
+- The old `/api/assistant` endpoint still exists with its own quota and is no longer used by the web UI.
+- Grounding checks emails, phones, links and citation numbers; it cannot verify every sentence of prose. Answers still need the evidence panel.

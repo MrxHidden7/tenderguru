@@ -23,7 +23,7 @@ from .assistant import ask_claude, scoped_records
 from .awards import Award, find_awards
 from .import_bankura import parse, store_rows
 from .budget import budget as compute_budget
-from . import ai, contractors, pipeline
+from . import ai, chat, contractors, pipeline
 from .sharing import FORMATS, MAX_BULK, PUBLIC_FIELDS, bulk_text, channels, share_text, short_date
 from .registry import (CATEGORIES, DISTRICT_REGISTRY, HIERARCHY, SOURCES, coverage_summary, resolve_district)
 from .catalog import ROOT, DISTRICTS, DEPARTMENTS, SOURCE, connect, decorate, initialize, today
@@ -722,6 +722,24 @@ class AnalysisRequest(BaseModel):
 
 def ai_failure(error):
     raise HTTPException(error.status, error.message)
+
+
+class ChatMessage(BaseModel):
+    role: Literal['user', 'assistant']
+    content: Annotated[str, StringConstraints(max_length=4000)]
+
+
+class ChatBody(BaseModel):
+    messages: list[ChatMessage] = Field(min_length=1, max_length=40)
+
+
+@app.post('/api/chat')
+def chat_turn(body: ChatBody, request: Request):
+    uid = current_user(request)[0]
+    try:
+        return chat.converse([m.model_dump() for m in body.messages], uid)
+    except ai.AIError as error:
+        ai_failure(error)
 
 
 @app.get('/api/ai/status')

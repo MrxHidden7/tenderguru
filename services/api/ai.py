@@ -153,9 +153,10 @@ def reserve(user_id, feature, model, max_cost):
             raise AIUnavailable('AI features are switched off by the operator.')
         if spent_today(db) + max_cost > config['daily_usd_limit']:
             raise AILimit('The daily AI spending limit has been reached. Try again tomorrow.')
-        calls = db.execute("SELECT COUNT(*) FROM ai_ledger WHERE user_id=? AND day=? AND status IN ('reserved','settled')",
-                           (user_id, today().isoformat())).fetchone()[0]
-        if calls >= config['user_daily_calls']:
+        # Follow-up model calls inside one chat turn are paid for but do not use up the user's call allowance.
+        calls = db.execute("SELECT COUNT(*) FROM ai_ledger WHERE user_id=? AND day=? AND feature!='chat_step' "
+                           "AND status IN ('reserved','settled')", (user_id, today().isoformat())).fetchone()[0]
+        if feature != 'chat_step' and calls >= config['user_daily_calls']:
             raise AILimit('You have reached your daily AI analysis limit.')
         return db.execute('INSERT INTO ai_ledger (user_id,day,feature,model,status,reserved_usd,created_at) VALUES (?,?,?,?,?,?,?)',
                           (user_id, today().isoformat(), feature, model, 'reserved', str(max_cost), now())).lastrowid
@@ -207,6 +208,34 @@ class AnthropicProvider:
             return json.loads(text), counts
         except ValueError:
             raise AIError('Claude returned an answer that was not valid JSON.') from None
+
+
+    def chat(self, system, messages, tools, max_tokens):
+        """One tool-using turn. Returns text, tool calls, the raw content to replay, and usage."""
+        import anthropic
+        try:
+            client = anthropic.Anthropic(timeout=90.0, max_retries=2)
+            kwargs = {'tools': tools} if tools else {}
+            response = client.messages.create(model=self.model, max_tokens=max_tokens, system=system,
+                                              messages=messages, **kwargs)
+        except anthropic.AuthenticationError:
+            raise AIUnavailable('The configured Anthropic credentials were rejected.') from None
+        except anthropic.RateLimitError:
+            raise AIError('Claude is rate limited right now. Try again later.') from None
+        except anthropic.BadRequestError as error:
+            raise AIError('Claude rejected the request: ' + str(error.message)[:200]) from None
+        except (anthropic.APIStatusError, anthropic.APIConnectionError):
+            raise AIError('Claude could not be reached. Try again later.') from None
+        if response.stop_reason in {'refusal', 'max_tokens'}:
+            raise AIError('Claude did not finish a valid answer (%s).' % response.stop_reason)
+        usage = response.usage
+        return {'text': '\n'.join(b.text for b in response.content if b.type == 'text').strip(),
+                'tool_calls': [{'id': b.id, 'name': b.name, 'input': b.input} for b in response.content if b.type == 'tool_use'],
+                # Replayed unchanged so any thinking blocks stay valid between tool rounds.
+                'raw': response.content,
+                'usage': Usage(usage.input_tokens or 0, usage.output_tokens or 0,
+                               getattr(usage, 'cache_read_input_tokens', 0) or 0,
+                               getattr(usage, 'cache_creation_input_tokens', 0) or 0)}
 
 
 _override = None

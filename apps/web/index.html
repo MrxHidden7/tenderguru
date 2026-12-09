@@ -67,12 +67,13 @@
 </form><p id="award-count" role="status"></p><div id="award-results" class="results"></div>
 </section>
 <section id="assistant-page" class="panel" hidden>
-<h2>Ask TenderGuru</h2><p class="source">Ask about tender listing data or published awards in the catalogue. Include a project district or department to narrow the search.</p>
+<h2>Ask TenderGuru</h2><p class="source">Ask in plain language. The assistant looks things up in the tenders, awards and contractors loaded in TenderGuru and cites what it used. It cannot see data that has not been loaded, and it will say so.</p>
+<div id="chat-suggestions" class="actions"></div>
+<div id="chat-log" class="results" aria-live="polite"></div>
 <form id="assistant-form" class="stack">
-<label>Search in<select name="scope" id="assistant-scope"><option value="awards">Previous winners</option><option value="tenders">Tender notices</option></select></label>
-<label>Question<textarea name="question" placeholder="Which companies won PWD contracts in Bankura?" minlength="3" maxlength="800" required></textarea></label>
-<button class="primary">Ask assistant</button>
-</form><p id="assistant-answer" class="answer" role="status"></p><div id="assistant-evidence"></div>
+<label>Question<textarea name="question" placeholder="Find 10 PWD contractors in Bankura and their contact details." minlength="3" maxlength="1500" required></textarea></label>
+<div class="actions"><button class="primary">Ask</button><button type="button" id="chat-clear">New chat</button></div>
+</form>
 </section>
 <section id="workspace-page" class="panel" hidden><h2>My workspace</h2><p id="workspace-status" role="status"></p><div id="workspace-content" hidden>
 <form id="company-form" class="stack"><h3>Company profile</h3><label>Company name<input name="name" required maxlength="180"></label><label>District<input name="district" maxlength="100"></label><label>Work categories<input name="trades" maxlength="500"></label><button class="primary">Save profile</button></form>
@@ -113,3 +114,4 @@
 <p id="auth-error" role="alert"></p><button id="auth-submit" class="primary">Sign in</button><button id="auth-toggle" type="button">Create an account</button></form></dialog>
 <p id="toast" role="status"></p>
 </body></html>
+

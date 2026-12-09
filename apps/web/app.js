@@ -571,37 +571,63 @@ async function loadAdmin(message = '') {
 
 el('awards-form').onsubmit = event => { event.preventDefault(); loadAwards(); };
 const assistantTender = new URLSearchParams(location.search).get('tender');
-if (assistantTender && /^(?:[a-z]+-)?\d{1,25}$/.test(assistantTender)) el('assistant-scope').value = 'tenders';
+const suggestions = ['Find 10 PWD contractors in Bankura and their contact details.', 'Which tenders close in the next 7 days?',
+  'Which departments have the most tenders loaded?', 'Which procurement sources are not integrated yet?'];
+let chatHistory = [];
+try { chatHistory = JSON.parse(sessionStorage.getItem('tg_chat') || '[]'); } catch { chatHistory = []; }
+function sourceDetails(sources) {
+  const box = node('details', null, 'meta');
+  box.append(node('summary', 'Evidence (' + sources.length + ' lookup' + (sources.length === 1 ? '' : 's') + ')'));
+  const list = node('ul');
+  for (const source of sources) {
+    const item = node('li');
+    const count = source.error ? 'could not run' : (source.total_matches ?? source.returned ?? 1) + ' result(s)';
+    item.append(node('span', '[' + source.n + '] ' + source.tool.replaceAll('_', ' ') + ' · ' + count + ' · ' + JSON.stringify(source.arguments) + ' '));
+    for (const href of source.links) item.append(link(href, href), document.createTextNode(' '));
+    list.append(item);
+  }
+  box.append(list);
+  return box;
+}
+function drawChat() {
+  const rows = chatHistory.map(item => {
+    const row = node('article', null, 'card');
+    row.append(node('strong', item.role === 'user' ? 'You' : 'TenderGuru'), node('p', item.content));
+    if (item.warnings?.length) row.append(node('p', 'Some details were removed because they were not in TenderGuru records.', 'meta'));
+    if (item.sources?.length) row.append(sourceDetails(item.sources));
+    return row;
+  });
+  el('chat-log').replaceChildren(...rows);
+  el('chat-suggestions').hidden = chatHistory.length > 0;
+}
+el('chat-suggestions').replaceChildren(...suggestions.map(text => button(text, () => { el('assistant-form').elements.question.value = text; el('assistant-form').requestSubmit(); })));
+el('chat-clear').onclick = () => { chatHistory = []; sessionStorage.removeItem('tg_chat'); drawChat(); };
+if (assistantTender && /^(?:[a-z]+-)?\d{1,25}$/.test(assistantTender)) el('assistant-form').elements.question.value = 'Tell me about tender ' + assistantTender + '. ';
+drawChat();
 el('assistant-form').onsubmit = async event => {
   event.preventDefault();
   if (!account) { el('auth').showModal(); return; }
-  const submit = event.submitter;
+  const submit = event.target.querySelector('button.primary');
+  const field = event.target.elements.question;
+  const question = field.value.trim();
   submit.disabled = true;
-  el('assistant-answer').textContent = 'Checking published awards…';
-  el('assistant-evidence').replaceChildren();
+  chatHistory.push({role: 'user', content: question});
+  field.value = '';
+  drawChat();
+  el('chat-log').append(node('p', 'Looking this up…', 'meta'));
   try {
-    const body = Object.fromEntries(new FormData(event.target));
-    if (assistantTender && body.scope === 'tenders') body.tender_id = assistantTender;
-    const result = await postJSON('/assistant', body);
-    el('assistant-answer').textContent = result.answer;
-    if (result.pdf_pages?.length && result.evidence[0]?.document) {
-      const pdf = new URL(result.evidence[0].document);
-      for (const pageNumber of result.pdf_pages) {
-        pdf.hash = 'page=' + pageNumber;
-        const item = node('p');
-        item.append(link('Official PDF · page ' + pageNumber, pdf.href));
-        el('assistant-evidence').append(item);
-      }
-    }
-    for (const row of result.evidence) {
-      const p = node('p');
-      p.append(link('[' + row.citation + '] ' + (row.contractor || row.title) + ' · ' + row.reference, row.document || row.source));
-      el('assistant-evidence').append(p);
-    }
-  } catch(error) { el('assistant-answer').textContent = error.message; }
-  finally { submit.disabled = false; }
+    const result = await postJSON('/chat', {messages: chatHistory.map(({role, content}) => ({role, content}))});
+    chatHistory.push({role: 'assistant', content: result.answer, sources: result.sources, warnings: result.warnings});
+  } catch(error) {
+    chatHistory.pop();
+    field.value = question;
+    announce(error.message);
+  } finally {
+    sessionStorage.setItem('tg_chat', JSON.stringify(chatHistory.slice(-20)));
+    drawChat();
+    submit.disabled = false;
+  }
 };
-
 for (const [id, kind] of [['bankura-form','bankura'],['award-import-form','awards']]) {
   el(id).onsubmit = async event => {
     event.preventDefault();
@@ -667,3 +693,4 @@ el('company-form').onsubmit = async event => {
   catch(error) { announce(error.message); }
 };
 start();
+
