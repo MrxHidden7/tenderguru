@@ -1,5 +1,7 @@
+import csv
 import hashlib
 import hmac
+import io
 import json
 import os
 import secrets
@@ -24,6 +26,7 @@ from . import awards as awards_module
 from .awards import Award, find_awards
 from .import_bankura import parse, store_rows
 from .budget import budget as compute_budget
+from . import registry
 from . import accounts, ai, aiadmin, analytics, chat, classify, contractors, docread, notifications, pipeline, ratelimit, worktype
 from .sharing import FORMATS, MAX_BULK, PUBLIC_FIELDS, bulk_text, channels, share_text, short_date
 from .registry import (CATEGORIES, DEPARTMENT_NAMES, DISTRICT_REGISTRY, HIERARCHY, SOURCES, coverage_summary, resolve_category, resolve_district)
@@ -260,6 +263,48 @@ def tenders(request: Request, q: str = '', district: str = '', department: str =
             results.append(row)
     key = 'opens' if sort == 'latest' else 'closes'
     return sorted(results, key=lambda row: (row[key], row['id']), reverse=sort == 'latest')
+
+
+CSV_COLUMNS = ('Reference', 'Title', 'Department', 'District', 'Status', 'Published', 'Closes', 'Budget type',
+               'Budget amount (INR)', 'EMD (INR)', 'Work types', 'Official notice', 'TenderGuru page')
+
+
+def csv_cell(value):
+    """A spreadsheet treats a cell starting with = + - or @ as a formula; a notice title is untrusted text."""
+    text = '' if value is None else str(value)
+    return "'" + text if text[:1] in ('=', '+', '-', '@', '\t', '\r') else text
+
+
+@app.get('/api/tenders.csv')
+def tenders_csv(request: Request, q: str = '', district: str = '', department: str = '', category: str = '',
+                status: Literal['', 'Open', 'Upcoming', 'Closed', 'Cancellation notice', 'Corrigendum', 'Award notice'] = '',
+                saved: bool = False, sort: Literal['closing', 'latest'] = 'closing',
+                closes_from: date | None = None, closes_to: date | None = None,
+                budget_min: Annotated[Decimal | None, Query(ge=0, le=10**15)] = None,
+                budget_max: Annotated[Decimal | None, Query(ge=0, le=10**15)] = None,
+                budget_type: Literal['', 'official', 'estimated', 'missing'] = '',
+                published_within: Annotated[int | None, Query(ge=0, le=3650)] = None,
+                closing_within: Annotated[int | None, Query(ge=0, le=3650)] = None,
+                emd_min: Annotated[Decimal | None, Query(ge=0, le=10**15)] = None,
+                emd_max: Annotated[Decimal | None, Query(ge=0, le=10**15)] = None,
+                zero_emd: bool = False):
+    """The same filters as /api/tenders, downloaded as a spreadsheet-ready CSV (UTF-8 with a byte order mark for Excel)."""
+    rows = tenders(request, q=q, district=district, department=department, category=category, status=status,
+                   saved=saved, sort=sort, closes_from=closes_from, closes_to=closes_to, budget_min=budget_min,
+                   budget_max=budget_max, budget_type=budget_type, published_within=published_within,
+                   closing_within=closing_within, emd_min=emd_min, emd_max=emd_max, zero_emd=zero_emd)
+    out = io.StringIO(newline='')
+    writer = csv.writer(out)
+    writer.writerow(CSV_COLUMNS)
+    base = str(request.base_url).rstrip('/')
+    for row in rows:
+        names = [(registry.category_by_slug(slug) or {}).get('name', slug) for slug in row.get('categories', [])]
+        writer.writerow([csv_cell(value) for value in (
+            row['reference'], row['title'], row['department'], row['district'], row['status'], row['opens'], row['closes'],
+            row['budget']['label'], row['budget']['amount'], row.get('emd'), '; '.join(names),
+            row.get('document'), f"{base}/tenders/{row['id']}")])
+    return Response('﻿' + out.getvalue(), media_type='text/csv; charset=utf-8',
+                    headers={'Content-Disposition': f'attachment; filename="tenderguru-{today().isoformat()}.csv"'})
 
 
 @app.get('/api/tenders/{tender_id}')

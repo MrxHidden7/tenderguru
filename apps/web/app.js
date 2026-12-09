@@ -249,11 +249,14 @@ async function load() {
     const rows = await api(currentTab === 'deadlines' ? '/deadlines' : '/tenders?' + params);
     if (version !== loadVersion) return;
     el('count').textContent = rows.length + (rows.length === 1 ? ' notice' : ' notices');
+    el('export').hidden = !rows.length || currentTab === 'deadlines';
+    el('export').href = '/api/tenders.csv?' + params;
     el('results').replaceChildren(...(rows.length ? rows.map(row => record(row)) :
       [node('p', {saved:'You have no saved tenders.', deadlines:'No saved tenders close within 7 days.', browse:'No notices match these filters.'}[currentTab], 'empty')]));
   } catch(error) {
     if (version !== loadVersion) return;
     el('count').textContent = '';
+    el('export').hidden = true;
     el('results').replaceChildren(node('p', error.message, 'empty'));
   }
 }
