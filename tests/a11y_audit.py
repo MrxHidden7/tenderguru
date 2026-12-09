@@ -98,6 +98,18 @@ def main():
                     failures.append(f'[{theme}] {path}: keyboard reached only {sorted(reached)}')
                 for problem in page.evaluate(AUDIT):
                     failures.append(f'[{theme}] {path}: {problem}')
+            # the signed-in workspace, with a team and a stored file so every list and control is rendered
+            email = f'a11y-{theme}-{os.getpid()}@example.test'
+            context.request.post(BASE + '/api/session/signup', data={'email': email, 'password': 'a long enough passphrase'})
+            context.request.post(BASE + '/api/teams', data={'name': 'Audit team'})
+            context.request.put(BASE + '/api/vault?name=audit.txt', data=b'accessibility audit text', headers={'Content-Type': 'application/octet-stream'})
+            page.goto(BASE + '/workspace')
+            page.wait_for_load_state('networkidle')
+            page.get_by_role('button', name='Open team').click()
+            page.wait_for_load_state('networkidle')
+            page.evaluate("theme => document.documentElement.dataset.theme = theme", theme)
+            for problem in page.evaluate(AUDIT):
+                failures.append(f'[{theme}] /workspace (signed in): {problem}')
             if errors:
                 failures.append(f'[{theme}] page errors: {errors}')
             context.close()

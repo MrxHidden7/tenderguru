@@ -327,6 +327,8 @@ def tenders_csv(request: Request, q: str = '', district: str = '', department: s
 def tender(tender_id: str):
     with connect() as db:
         result = db.execute('SELECT data FROM tenders WHERE id=?', (tender_id,)).fetchone()
+        if result and db.execute('SELECT 1 FROM hidden_tenders WHERE tender_id=?', (tender_id,)).fetchone():
+            result = None  # an operator took this listing down
     if not result:
         raise HTTPException(404, 'Tender not found.')
     return decorate(json.loads(result[0]))
@@ -802,7 +804,8 @@ def saved_contractors(request: Request):
 
 
 def load_contractor(contractor_id):
-    profile = contractors.build_profiles().get(contractor_id)
+    profiles = contractors.build_profiles()
+    profile = profiles.get(contractors.canonical(contractor_id, contractors.load_merges()))
     if profile is None:
         raise HTTPException(404, 'Contractor not found.')
     return profile
@@ -1300,3 +1303,303 @@ def admin_corrections(request: Request):
 def admin_duplicates(request: Request):
     operator(request)
     return contractors.possible_duplicates(contractors.build_profiles())
+
+
+# ---- Stage 16: operator tools, teams, document vault ----
+
+import threading
+from urllib.parse import quote
+
+from . import manage, teams, vault
+from .district_sources import SOURCES as SYNC_SOURCES, sync as sync_district
+
+
+@app.exception_handler(teams.TeamError)
+@app.exception_handler(vault.VaultError)
+@app.exception_handler(manage.ManageError)
+async def domain_error(request: Request, error):
+    return JSONResponse({'detail': error.message}, status_code=error.status)
+
+
+class OperatorFlag(BaseModel):
+    operator: bool
+
+
+class HideBody(BaseModel):
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=300)]
+
+
+class MergeBody(BaseModel):
+    alias: Annotated[str, StringConstraints(min_length=3, max_length=100)]
+    target: Annotated[str, StringConstraints(min_length=3, max_length=100)]
+
+
+@app.get('/api/admin/users')
+def admin_users(request: Request):
+    operator(request)
+    with connect() as db:
+        return manage.users_overview(db)
+
+
+@app.put('/api/admin/users/{user_id}/operator')
+def admin_set_operator(user_id: int, body: OperatorFlag, request: Request):
+    actor = operator(request)[0]
+    with connect() as db:
+        db.execute('BEGIN IMMEDIATE')
+        result = manage.set_operator(db, actor, user_id, body.operator)
+        aiadmin.audit(db, actor, 'operator_granted' if body.operator else 'operator_revoked', {'user': user_id})
+    return result
+
+
+@app.post('/api/admin/users/{user_id}/sign-out')
+def admin_sign_out(user_id: int, request: Request):
+    actor = operator(request)[0]
+    with connect() as db:
+        result = manage.sign_out_everywhere(db, user_id)
+        aiadmin.audit(db, actor, 'user_signed_out', {'user': user_id})
+    return result
+
+
+@app.get('/api/admin/hidden-tenders')
+def admin_hidden(request: Request):
+    operator(request)
+    with connect() as db:
+        return manage.hidden_list(db)
+
+
+@app.put('/api/admin/tenders/{tender_id}/hidden')
+def admin_hide(tender_id: Annotated[str, Path(max_length=80)], body: HideBody, request: Request):
+    actor = operator(request)[0]
+    with connect() as db:
+        result = manage.hide_tender(db, actor, tender_id, body.reason)
+        aiadmin.audit(db, actor, 'tender_hidden', {'tender': tender_id, 'reason': body.reason})
+    return result
+
+
+@app.delete('/api/admin/tenders/{tender_id}/hidden')
+def admin_unhide(tender_id: Annotated[str, Path(max_length=80)], request: Request):
+    actor = operator(request)[0]
+    with connect() as db:
+        result = manage.unhide_tender(db, tender_id)
+        aiadmin.audit(db, actor, 'tender_unhidden', {'tender': tender_id})
+    return result
+
+
+_sync_lock = threading.Lock()
+
+
+@app.get('/api/admin/source-jobs')
+def admin_source_jobs(request: Request):
+    operator(request)
+    with connect() as db:
+        return {'districts': manage.source_jobs(db, sorted(SYNC_SOURCES)), 'running': _sync_lock.locked()}
+
+
+@app.post('/api/admin/source-jobs/{district}/run', status_code=202)
+def admin_run_source(district: Annotated[str, Path(max_length=60)], request: Request):
+    """Start one district's sync in the background. Only one runs at a time."""
+    actor = operator(request)[0]
+    if district not in SYNC_SOURCES:
+        raise HTTPException(404, 'Unknown district source.')
+    if not _sync_lock.acquire(blocking=False):
+        raise HTTPException(409, 'A sync is already running. Wait for it to finish.')
+
+    def work():
+        try:
+            sync_district(district)
+        finally:
+            _sync_lock.release()
+
+    with connect() as db:
+        aiadmin.audit(db, actor, 'source_sync_started', {'district': district})
+    threading.Thread(target=work, daemon=True).start()
+    return {'started': district}
+
+
+@app.get('/api/admin/contractor-merges')
+def admin_merges(request: Request):
+    operator(request)
+    with connect() as db:
+        return contractors.list_merges(db)
+
+
+@app.post('/api/admin/contractor-merges')
+def admin_merge(body: MergeBody, request: Request):
+    actor = operator(request)[0]
+    known = set(contractors.build_profiles())
+    with connect() as db:
+        db.execute('BEGIN IMMEDIATE')
+        try:
+            result = contractors.merge(db, actor, body.alias, body.target, known | set(contractors.load_merges()))
+        except ValueError as error:
+            raise HTTPException(422, str(error))
+        aiadmin.audit(db, actor, 'contractors_merged', result)
+    return result
+
+
+@app.delete('/api/admin/contractor-merges/{alias}')
+def admin_unmerge(alias: Annotated[str, Path(max_length=100)], request: Request):
+    actor = operator(request)[0]
+    with connect() as db:
+        try:
+            result = contractors.unmerge(db, alias)
+        except ValueError as error:
+            raise HTTPException(404, str(error))
+        aiadmin.audit(db, actor, 'contractors_unmerged', result)
+    return result
+
+
+# ---- teams ----
+
+class TeamName(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=80)]
+
+
+class InviteBody(BaseModel):
+    email: Annotated[str, StringConstraints(strip_whitespace=True, max_length=254, pattern=r'^[^\s@]+@[^\s@]+\.[^\s@]+$')]
+    role: Literal['editor', 'viewer'] = 'viewer'
+
+
+class RoleBody(BaseModel):
+    role: Literal['owner', 'editor', 'viewer']
+
+
+class ShareBody(BaseModel):
+    tender_id: Annotated[str, StringConstraints(min_length=1, max_length=80)]
+    note: Annotated[str, StringConstraints(max_length=500)] = ''
+
+
+@app.get('/api/teams')
+def my_teams(request: Request):
+    uid = current_user(request)[0]
+    with connect() as db:
+        return teams.mine(db, uid)
+
+
+@app.post('/api/teams')
+def create_team(body: TeamName, request: Request):
+    uid = current_user(request)[0]
+    with connect() as db:
+        return teams.create(db, uid, body.name)
+
+
+@app.delete('/api/teams/{team_id}')
+def delete_team(team_id: int, request: Request):
+    uid = current_user(request)[0]
+    with connect() as db:
+        return teams.delete_team(db, team_id, uid)
+
+
+@app.get('/api/teams/{team_id}/members')
+def team_members(team_id: int, request: Request):
+    uid = current_user(request)[0]
+    with connect() as db:
+        return teams.members(db, team_id, uid)
+
+
+@app.post('/api/teams/{team_id}/members')
+def team_invite(team_id: int, body: InviteBody, request: Request):
+    uid = current_user(request)[0]
+    with connect() as db:
+        return teams.invite(db, team_id, uid, body.email, body.role)
+
+
+@app.put('/api/teams/{team_id}/members/{member_id}')
+def team_set_role(team_id: int, member_id: int, body: RoleBody, request: Request):
+    uid = current_user(request)[0]
+    with connect() as db:
+        db.execute('BEGIN IMMEDIATE')
+        return teams.set_role(db, team_id, uid, member_id, body.role)
+
+
+@app.delete('/api/teams/{team_id}/members/{member_id}')
+def team_remove_member(team_id: int, member_id: int, request: Request):
+    uid = current_user(request)[0]
+    with connect() as db:
+        db.execute('BEGIN IMMEDIATE')
+        return teams.remove_member(db, team_id, uid, member_id)
+
+
+@app.get('/api/teams/{team_id}/tenders')
+def team_tenders(team_id: int, request: Request):
+    uid = current_user(request)[0]
+    with connect() as db:
+        rows = teams.shared_tenders(db, team_id, uid)
+    return [{'tender': decorate(json.loads(data)), 'note': note, 'added_by': email, 'added_at': at} for data, note, email, at in rows]
+
+
+@app.put('/api/teams/{team_id}/tenders')
+def team_share_tender(team_id: int, body: ShareBody, request: Request):
+    uid = current_user(request)[0]
+    with connect() as db:
+        return teams.share_tender(db, team_id, uid, body.tender_id, body.note)
+
+
+@app.delete('/api/teams/{team_id}/tenders/{tender_id}')
+def team_unshare_tender(team_id: int, tender_id: Annotated[str, Path(max_length=80)], request: Request):
+    uid = current_user(request)[0]
+    with connect() as db:
+        return teams.unshare_tender(db, team_id, uid, tender_id)
+
+
+# ---- private document vault ----
+
+@app.get('/api/vault')
+def vault_list(request: Request, tender_id: Annotated[str, Query(max_length=80)] = ''):
+    uid = current_user(request)[0]
+    with connect() as db:
+        return vault.listing(db, uid, tender_id or None)
+
+
+@app.get('/api/vault/search')
+def vault_search(request: Request, q: Annotated[str, Query(max_length=200)], tender_id: Annotated[str, Query(max_length=80)] = ''):
+    uid = current_user(request)[0]
+    with connect() as db:
+        return vault.search(db, uid, q, tender_id or None)
+
+
+@app.put('/api/vault')
+async def vault_upload(request: Request, name: Annotated[str, Query(min_length=1, max_length=200)],
+                       tender_id: Annotated[str, Query(max_length=80)] = ''):
+    """Upload the file as the raw request body (not a form), with its name in the query string."""
+    uid = current_user(request)[0]
+    declared = request.headers.get('content-length')
+    if declared and declared.isdigit() and int(declared) > vault.MAX_BYTES:
+        raise vault.VaultError(413, f'Files can be up to {vault.MAX_BYTES // (1024 * 1024)} MB.')
+    data = bytearray()
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > vault.MAX_BYTES:
+            raise vault.VaultError(413, f'Files can be up to {vault.MAX_BYTES // (1024 * 1024)} MB.')
+    with connect() as db:
+        return vault.add(db, uid, name, bytes(data), tender_id or None)
+
+
+@app.get('/api/vault/{doc_id}/file')
+def vault_download(doc_id: int, request: Request):
+    uid = current_user(request)[0]
+    with connect() as db:
+        name, mime, data = vault.fetch(db, uid, doc_id)
+    return Response(data, media_type=mime, headers={
+        'Content-Disposition': "attachment; filename*=UTF-8''" + quote(name), 'Cache-Control': 'private, no-store'})
+
+
+@app.delete('/api/vault/{doc_id}')
+def vault_delete(doc_id: int, request: Request):
+    uid = current_user(request)[0]
+    with connect() as db:
+        return vault.remove(db, uid, doc_id)
+
+
+@app.get('/api/admin/tender-duplicates')
+def admin_tender_duplicates(request: Request):
+    operator(request)
+    with connect() as db:
+        return manage.duplicate_groups(db)
+
+
+@app.get('/api/admin/tenders/{tender_id}/versions')
+def admin_tender_versions(tender_id: Annotated[str, Path(max_length=80)], request: Request):
+    operator(request)
+    with connect() as db:
+        return manage.versions(db, tender_id)

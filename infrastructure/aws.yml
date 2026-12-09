@@ -25,7 +25,14 @@ Parameters:
     Type: String
     Default: 'true'
     AllowedValues: ['true', 'false']
-    Description: Enable scheduled checks of the four supported district listings.
+    Description: Enable scheduled checks of the district listings.
+  BackupBucket:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$'
+    Description: >-
+      Optional S3 bucket (same account) for nightly off-server database backups. The instance may add and read
+      objects in it; create the bucket yourself, private, with a lifecycle rule to expire old copies.
   Ami:
     Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
     Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
@@ -61,6 +68,7 @@ Parameters:
 Conditions:
   HasClaudeSecret: !Not [!Equals [!Ref ClaudeSecretArn, '']]
   HasMasterKeySecret: !Not [!Equals [!Ref MasterKeySecretArn, '']]
+  HasBackupBucket: !Not [!Equals [!Ref BackupBucket, '']]
 Resources:
   LoadBalancerSecurityGroup:
     Type: AWS::EC2::SecurityGroup
@@ -119,6 +127,19 @@ Resources:
                   Action: secretsmanager:GetSecretValue
                   Resource: !Ref MasterKeySecretArn
           - !Ref AWS::NoValue
+        - !If
+          - HasBackupBucket
+          - PolicyName: OffsiteBackups
+            PolicyDocument:
+              Version: '2012-10-17'
+              Statement:
+                - Effect: Allow
+                  Action: [s3:PutObject, s3:GetObject]
+                  Resource: !Sub arn:${AWS::Partition}:s3:::${BackupBucket}/*
+                - Effect: Allow
+                  Action: s3:ListBucket
+                  Resource: !Sub arn:${AWS::Partition}:s3:::${BackupBucket}
+          - !Ref AWS::NoValue
   InstanceProfile:
     Type: AWS::IAM::InstanceProfile
     Properties:
@@ -174,8 +195,20 @@ Resources:
               echo 'WARNING: master key could not be loaded; keys cannot be stored in the app.' >&2
             fi
           fi
+          if [ -n '${BackupBucket}' ]; then
+            echo 'TENDERGURU_BACKUP_BUCKET=${BackupBucket}' >> /opt/tenderguru/service.env
+          fi
+          # The in-app key store needs a master key. Without a secret for it, make one on this host (never printed).
+          if ! grep -q '^TENDERGURU_MASTER_KEY=' /opt/tenderguru/service.env; then
+            (umask 077; docker run --rm tenderguru:release python -c 'from cryptography.fernet import Fernet; print("TENDERGURU_MASTER_KEY=" + Fernet.generate_key().decode())' >> /opt/tenderguru/service.env)
+          fi
           docker run -d --name tenderguru --restart unless-stopped -p 8000:8000 \
             --env-file /opt/tenderguru/service.env -v tenderguru-data:/data tenderguru:release
+          # Reminders, nightly backup (and its off-server copy) and the health monitor, as on the running host.
+          install -m 0755 infrastructure/offsite-backup.sh infrastructure/monitor.sh /opt/tenderguru/
+          install -m 0644 infrastructure/tenderguru-notify.* infrastructure/tenderguru-backup.* infrastructure/tenderguru-monitor.* /etc/systemd/system/
+          systemctl daemon-reload
+          systemctl enable --now tenderguru-notify.timer tenderguru-backup.timer tenderguru-monitor.timer
           if [ '${EnableDistrictSync}' = 'true' ]; then
             install -m 0644 infrastructure/tenderguru-sync.* /etc/systemd/system/
             systemctl daemon-reload

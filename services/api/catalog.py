@@ -35,7 +35,11 @@ def decorated_rows():
     if key is not None and _decorated['key'] == key:
         return _decorated['rows']
     with connect() as db:
-        rows = [decorate(json.loads(data)) for (data,) in db.execute('SELECT data FROM tenders')]
+        try:
+            records = db.execute('SELECT data FROM tenders WHERE id NOT IN (SELECT tender_id FROM hidden_tenders)').fetchall()
+        except sqlite3.OperationalError:  # operator tools not set up yet
+            records = db.execute('SELECT data FROM tenders').fetchall()
+        rows = [decorate(json.loads(data)) for (data,) in records]
     settled = key is not None and (datetime.now().timestamp() - key[1] / 1e9) > SETTLE_SECONDS
     _decorated['key'], _decorated['rows'] = (key, rows) if settled else (None, None)
     return rows
@@ -82,6 +86,9 @@ def initialize():
         initialize_ai(db)
         from .accounts import initialize as initialize_accounts
         initialize_accounts(db)
+        from . import manage, teams, vault
+        for module in (manage, teams, vault):
+            module.initialize(db)
         from .notifications import initialize_notifications
         initialize_notifications(db)
 

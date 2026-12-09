@@ -94,6 +94,13 @@
 <form id="stage-form" class="stack"><label>Add a custom stage<input name="name" maxlength="40" placeholder="e.g. Awaiting EMD" required></label><button>Add stage</button></form>
 <div id="bid-list" class="results"></div>
 <h3>Saved contractors</h3><div id="saved-contractors" class="results"></div>
+<h3 id="teams">Teams</h3><p class="source">Share a shortlist of tenders, with notes, with colleagues. Owners manage members; editors change the shortlist; viewers read it.</p>
+<form id="team-form" class="stack"><label>New team name<input name="name" minlength="2" maxlength="80" required></label><button>Create team</button></form>
+<div id="team-list" class="results"></div>
+<h3 id="vault">Document vault (private)</h3><p class="source">Store your own bid files. Only you can see them. PDFs need selectable text; .txt, .md and .csv also work. Up to 10 MB each.</p>
+<form id="vault-form" class="stack"><label>File<input type="file" name="file" accept=".pdf,.txt,.md,.csv" required></label><label>Tender ID (optional)<input name="tender_id" maxlength="80"></label><button class="primary">Store file</button></form>
+<form id="vault-search" class="stack" role="search"><label>Search inside your files<input name="q" maxlength="200" required></label><button>Search</button></form>
+<ul id="vault-hits"></ul><ul id="vault-list"></ul>
 <h3>Calendar</h3><p class="source">Dates come from tender listings, which carry a closing date but no closing time. Confirm submission times in the official notice.</p>
 <p><a class="button" href="/api/calendar.ics" download>Download calendar (.ics)</a></p>
 <ul id="calendar-list"></ul><h3>Reminders</h3><ul id="reminder-list"></ul></div></section>
@@ -122,6 +129,11 @@
 <h3>Award notices</h3><div id="award-notices" class="stack">
 <p id="award-notices-summary" role="status"></p>
 <ul id="award-notices-list"></ul></div>
+<h3>District sources</h3><p id="source-jobs-note" role="status"></p><ul id="source-jobs"></ul>
+<h3>Users</h3><ul id="admin-users"></ul>
+<h3>Hidden tenders</h3><form id="hide-form" class="stack"><label>Tender ID<input name="id" required maxlength="80"></label><label>Reason<input name="reason" required minlength="3" maxlength="300"></label><button>Hide tender</button></form><ul id="hidden-tenders"></ul>
+<h3>Possible duplicate tenders</h3><p class="source">The same notice listed under different ids. Nothing is hidden automatically; hide the extra copy yourself.</p><ul id="tender-duplicates"></ul>
+<h3>Contractor duplicates</h3><p class="source">Similar names are never merged automatically. Merge only when you are sure they are the same firm; a merge can be undone.</p><ul id="merge-candidates"></ul><h4>Merges in effect</h4><ul id="merge-list"></ul>
 <h3>AI controls</h3><div id="ai-admin" class="stack">
 <p id="ai-summary" role="status"></p>
 <form id="ai-limits-form" class="stack">

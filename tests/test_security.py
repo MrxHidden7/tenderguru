@@ -67,7 +67,7 @@ class AccessTests(SecurityCase):
 
     def test_private_endpoints_need_a_session(self):
         for path in ('/api/workspace', '/api/pipeline', '/api/notifications', '/api/company-credentials',
-                     '/api/saved-contractors', '/api/tenders?saved=true'):
+                     '/api/saved-contractors', '/api/tenders?saved=true', '/api/teams', '/api/vault', '/api/vault/search?q=a'):
             self.assertEqual(self.client.get(path).status_code, 401, path)
 
     def test_one_users_data_is_not_visible_to_another(self):

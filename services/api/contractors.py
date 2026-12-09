@@ -2,7 +2,8 @@
 
 Rules:
 - Identity is an exact match on a normalised legal name. Similar but different
-  names are reported as possible duplicates for review and are never merged.
+  names are reported as possible duplicates and are never merged automatically;
+  only an operator's recorded, reversible decision joins two profiles.
 - Award values in different currencies are never added together.
 - Contacts come only from award records that carry their own public source URL.
 - A project district is where work was awarded; no registered business district
@@ -61,11 +62,53 @@ def _contacts(awards):
     return contacts
 
 
+def load_merges():
+    try:
+        with connect() as db:
+            return dict(db.execute('SELECT alias_id, target_id FROM contractor_merges'))
+    except Exception:  # table not created yet
+        return {}
+
+
+def canonical(cid, merges):
+    """Follow merge decisions to the final profile id (guarding against loops)."""
+    seen = set()
+    while cid in merges and cid not in seen:
+        seen.add(cid)
+        cid = merges[cid]
+    return cid
+
+
+def merge(db, actor_id, alias_id, target_id, ids_known):
+    """An operator decides that two name variants are the same firm. The decision is stored, reversible and audited by the caller."""
+    merges = dict(db.execute('SELECT alias_id, target_id FROM contractor_merges'))
+    alias_final, target_final = canonical(alias_id, merges), canonical(target_id, merges)
+    if alias_id not in ids_known or target_id not in ids_known:
+        raise ValueError('Both contractors must exist.')
+    if alias_final == target_final:
+        raise ValueError('Those are already the same contractor.')
+    db.execute('INSERT INTO contractor_merges VALUES (?,?,?,datetime(\'now\'))', (alias_final, target_final, actor_id))
+    # anything that pointed at the alias now follows it to the target through canonical()
+    return {'merged': alias_final, 'into': target_final}
+
+
+def unmerge(db, alias_id):
+    if not db.execute('DELETE FROM contractor_merges WHERE alias_id=?', (alias_id,)).rowcount:
+        raise ValueError('No merge was recorded for that contractor.')
+    return {'unmerged': alias_id}
+
+
+def list_merges(db):
+    return [dict(zip(('alias', 'target', 'by', 'at'), row)) for row in
+            db.execute('SELECT alias_id, target_id, decided_by, decided_at FROM contractor_merges ORDER BY decided_at DESC')]
+
+
 def build_profiles(awards=None):
     awards = load_awards() if awards is None else awards
+    merges = load_merges()
     groups = {}
     for award in awards:
-        groups.setdefault(contractor_id(award['contractor']), []).append(award)
+        groups.setdefault(canonical(contractor_id(award['contractor']), merges), []).append(award)
     profiles = {}
     for cid, rows in groups.items():
         names = Counter(row['contractor'] for row in rows)
@@ -146,6 +189,7 @@ def compare(ids):
 def initialize_contractors(db):
     db.executescript("""
     CREATE TABLE IF NOT EXISTS saved_contractors (user_id INTEGER REFERENCES users(id), contractor_id TEXT NOT NULL, PRIMARY KEY(user_id, contractor_id));
+    CREATE TABLE IF NOT EXISTS contractor_merges (alias_id TEXT PRIMARY KEY, target_id TEXT NOT NULL, decided_by INTEGER, decided_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS contractor_corrections (id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users(id), contractor_id TEXT NOT NULL,
         kind TEXT NOT NULL CHECK (kind IN ('correction','removal')), field TEXT NOT NULL, message TEXT NOT NULL,
         status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','resolved','rejected')), created_at TEXT NOT NULL);
