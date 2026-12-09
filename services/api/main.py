@@ -20,6 +20,8 @@ from typing_extensions import Annotated
 from .assistant import ask_claude, scoped_records
 from .awards import Award, find_awards
 from .import_bankura import parse, store_rows
+from .budget import budget as compute_budget
+from .registry import (CATEGORIES, DISTRICT_REGISTRY, HIERARCHY, SOURCES, coverage_summary)
 from .catalog import ROOT, DISTRICTS, DEPARTMENTS, SOURCE, connect, decorate, initialize, today
 
 
@@ -106,6 +108,37 @@ def health():
 def metadata():
     return {'districts': DISTRICTS, 'departments': DEPARTMENTS,
             'source': SOURCE, 'snapshot': '2026-12-09'}
+
+
+@app.get('/api/districts')
+def districts():
+    return DISTRICT_REGISTRY
+
+
+@app.get('/api/departments')
+def departments():
+    return {'departments': DEPARTMENTS, 'hierarchy': HIERARCHY,
+            'note': 'Initial registry of 54 departments; reconcile with the official wb.gov.in directory.'}
+
+
+@app.get('/api/categories')
+def categories():
+    return CATEGORIES
+
+
+@app.get('/api/sources')
+def source_registry():
+    return {'summary': coverage_summary(), 'sources': SOURCES}
+
+
+@app.get('/api/budget')
+def budget_preview(official: Decimal | None = None, emd: Decimal | None = None,
+                   emd_percentage: Decimal | None = None,
+                   emd_kind: Literal['unknown', 'proportional', 'fixed', 'capped', 'ambiguous', 'exempt'] = 'unknown'):
+    try:
+        return compute_budget(official, emd, emd_percentage, emd_kind)
+    except ValueError as error:
+        raise HTTPException(422, str(error))
 
 
 @app.get('/api/tenders')

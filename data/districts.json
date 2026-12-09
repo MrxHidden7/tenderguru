@@ -1,0 +1,148 @@
+[
+    {
+        "name":  "Alipurduar",
+        "aliases":  [
+                        "Alipur Duar"
+                    ]
+    },
+    {
+        "name":  "Bankura",
+        "aliases":  [
+
+                    ]
+    },
+    {
+        "name":  "Birbhum",
+        "aliases":  [
+
+                    ]
+    },
+    {
+        "name":  "Cooch Behar",
+        "aliases":  [
+                        "Koch Bihar",
+                        "Coochbehar"
+                    ]
+    },
+    {
+        "name":  "Dakshin Dinajpur",
+        "aliases":  [
+                        "South Dinajpur"
+                    ]
+    },
+    {
+        "name":  "Darjeeling",
+        "aliases":  [
+                        "Darjiling"
+                    ]
+    },
+    {
+        "name":  "Hooghly",
+        "aliases":  [
+                        "Hugli"
+                    ]
+    },
+    {
+        "name":  "Howrah",
+        "aliases":  [
+                        "Haora"
+                    ]
+    },
+    {
+        "name":  "Jalpaiguri",
+        "aliases":  [
+
+                    ]
+    },
+    {
+        "name":  "Jhargram",
+        "aliases":  [
+
+                    ]
+    },
+    {
+        "name":  "Kalimpong",
+        "aliases":  [
+
+                    ]
+    },
+    {
+        "name":  "Kolkata",
+        "aliases":  [
+                        "Calcutta"
+                    ]
+    },
+    {
+        "name":  "Malda",
+        "aliases":  [
+                        "Maldah"
+                    ]
+    },
+    {
+        "name":  "Murshidabad",
+        "aliases":  [
+
+                    ]
+    },
+    {
+        "name":  "Nadia",
+        "aliases":  [
+
+                    ]
+    },
+    {
+        "name":  "North 24 Parganas",
+        "aliases":  [
+                        "24 Parganas North",
+                        "Uttar 24 Parganas"
+                    ]
+    },
+    {
+        "name":  "Paschim Bardhaman",
+        "aliases":  [
+                        "West Burdwan",
+                        "Paschim Burdwan"
+                    ]
+    },
+    {
+        "name":  "Paschim Medinipur",
+        "aliases":  [
+                        "West Midnapore",
+                        "Paschim Midnapore"
+                    ]
+    },
+    {
+        "name":  "Purba Bardhaman",
+        "aliases":  [
+                        "East Burdwan",
+                        "Purba Burdwan",
+                        "Burdwan"
+                    ]
+    },
+    {
+        "name":  "Purba Medinipur",
+        "aliases":  [
+                        "East Midnapore",
+                        "Purba Midnapore"
+                    ]
+    },
+    {
+        "name":  "Purulia",
+        "aliases":  [
+                        "Purulya"
+                    ]
+    },
+    {
+        "name":  "South 24 Parganas",
+        "aliases":  [
+                        "24 Parganas South",
+                        "Dakshin 24 Parganas"
+                    ]
+    },
+    {
+        "name":  "Uttar Dinajpur",
+        "aliases":  [
+                        "North Dinajpur"
+                    ]
+    }
+]

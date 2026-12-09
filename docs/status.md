@@ -24,3 +24,13 @@ The implementation uses FastAPI with SQLite and a dependency-free JavaScript web
 - The running service returned HTTP success for health, the web entry point, and a filtered search for Goalbari.
 - The web JavaScript passed the Node syntax check.
 - The browser smoke suite could not start. The system Chromium launcher had no executable, and the Playwright Chromium download returned HTTP 403. Browser interactions and viewport checks remain unverified.
+
+## Stage 1: foundations (branch claude/changes)
+
+Implemented and tested (28 unit tests pass on Windows, Python 3.12.10; fixture-based, no live sources):
+- services/api/budget.py: official budget priority, EMD x 50 default, explicit EMD percentage, no estimate for zero, missing, fixed, capped, ambiguous, exempt or unrecognised EMD, Decimal arithmetic, Indian rupee formatting, estimate tooltip.
+- services/api/registry.py with data/districts.json (23 districts plus aliases), data/categories.json (38 categories), data/source_registry.json (12 sources) and the 10-level organisation hierarchy.
+- New endpoints: /api/districts, /api/departments, /api/categories, /api/sources, /api/budget.
+- tzdata added to requirements.txt (Windows has no timezone database); test temp folders tolerate Windows SQLite file locks.
+
+Not done yet: department reconciliation with wb.gov.in, department aliases, organisation hierarchy storage, and every connector other than the four district listings. wbtenders.gov.in, GeM, CPPP, IREPS, CPWD, NHAI, MSTC and data.gov.in are registered as not_integrated; none is collected.

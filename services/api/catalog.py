@@ -14,18 +14,7 @@ DEPARTMENTS = json.loads((ROOT / 'data/departments.json').read_text())
 def today():
     return datetime.now(ZoneInfo('Asia/Kolkata')).date()
 
-def budget(official=None, emd=None, percentage=None, kind='unknown'):
-    numbers = [Decimal(str(value)) if value is not None else None for value in (official, emd, percentage)]
-    if any(n is not None and (not n.is_finite() or n < 0) for n in numbers):
-        raise ValueError('Financial values must be finite and non-negative.')
-    official, emd, percentage = numbers
-    if official:
-        return {'label': 'Official Budget', 'amount': str(official)}
-    if emd and kind in {'unknown', 'proportional'} and percentage != 0:
-        rate = percentage if percentage is not None else Decimal(2)
-        amount = (emd * 100 / rate).quantize(Decimal('.01'), rounding=ROUND_HALF_UP)
-        return {'label': 'Estimated Budget', 'amount': str(amount), 'emd_percentage': str(rate)}
-    return {'label': 'Budget Not Disclosed', 'amount': None}
+from .budget import budget  # noqa: E402,F401  (kept importable from catalog)
 
 def snapshot():
     raw = json.loads((ROOT / 'data/bankura.json').read_text())
