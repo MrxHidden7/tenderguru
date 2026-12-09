@@ -1,1 +1,52 @@
-[]
+[
+  {
+    "name": "Bankura District tender listing",
+    "url": "https://bankura.gov.in/notice_category/tenders/",
+    "method": "Live district listing and manual capture"
+  },
+  {
+    "name": "Birbhum District tender listing",
+    "url": "https://birbhum.gov.in/notice_category/tenders/",
+    "method": "Live district listing"
+  },
+  {
+    "name": "Purulia District tender listing",
+    "url": "https://purulia.gov.in/notice_category/tenders/",
+    "method": "Live district listing"
+  },
+  {
+    "name": "Howrah District tender listing",
+    "url": "https://howrah.gov.in/notice_category/tender-and-quotation/",
+    "method": "Live district listing"
+  },
+  {
+    "name": "Asian Development Bank project awards",
+    "url": "https://www.adb.org/projects/49107-006/main",
+    "method": "Operator-reviewed award records"
+  },
+  {
+    "name": "West Bengal e-Procurement",
+    "url": "https://wbtenders.gov.in/nicgep/app",
+    "method": "Integration pending"
+  },
+  {
+    "name": "West Bengal e-Procurement (WB-SDC)",
+    "url": "https://tenders.wb.gov.in/nicgep/app",
+    "method": "Integration pending"
+  },
+  {
+    "name": "Government e-Marketplace public bids",
+    "url": "https://bidplus.gem.gov.in/",
+    "method": "Integration pending"
+  },
+  {
+    "name": "Central Public Procurement Portal",
+    "url": "https://eprocure.gov.in/",
+    "method": "Integration pending"
+  },
+  {
+    "name": "Indian Railways e-Procurement",
+    "url": "https://ireps.gov.in/",
+    "method": "Integration pending"
+  }
+]
