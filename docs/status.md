@@ -57,3 +57,29 @@ Implemented and tested (80 unit tests pass on Windows with and without UTF-8 mod
 - Fixed: data files were read without UTF-8, which corrupted characters such as the middle dot on Windows. A database created before this fix keeps the corrupted text in its stored award rows; delete the local database file to reseed.
 
 Not done: contractor comparison page, drag-and-drop Kanban, team assignments and comments, attachments, bulk actions, document checklists, notification delivery (reminders are listed, not sent), contractor image/PDF share, contractor filters beyond district, department, category, minimum awards and contact availability, and a registered-district field. Contractors come only from 5 seeded ADB award records; no West Bengal PWD award data is loaded, so questions such as PWD contractors in Bankura cannot be answered yet.
+
+
+## Stage 4 — AI features (verified with a fake provider only)
+
+**Live Claude verification is PENDING.** No `ANTHROPIC_API_KEY` was available, so the real API call path (`AnthropicProvider`) is covered only by a mocked-SDK test. Before relying on it: set `ANTHROPIC_API_KEY`, run Analyse document on a real tender, and confirm the structured output validates. Cost estimates in `ai.PRICES` are from the SDK reference and should be checked against the billing page.
+
+### Done
+- `services/api/ai.py`: provider abstraction (official `anthropic` SDK, structured JSON output, refusal/max_tokens handled, key read server-side only), swappable via `ai.set_provider` for tests.
+- Spend control: atomic reservation of worst-case cost before every call (`BEGIN IMMEDIATE`), settled to actual token usage, released on failure. Daily USD cap, per-user daily call cap, operator kill switch (`PUT /api/admin/ai`); usage at `GET /api/admin/ai`.
+- Official PDFs only: https, `cdn.s3waas.gov.in` / `cdnbbsr.s3waas.gov.in`, `.pdf`, no redirects, 25 MB cap, `%PDF` check; text extracted locally with PyMuPDF. Scanned PDFs without a text layer are rejected (no OCR yet).
+- Analysis cached by SHA-256 of the document, so an unchanged file is never analysed twice.
+- Evidence rule: every fact, payment term, eligibility requirement and risk must carry a page number and a verbatim quote. The quote is checked against that page's text; failures are discarded and counted. Thresholds are kept only if the quoted text states that amount. Missing facts are listed as "not found". An estimated-cost fact is only a *candidate* official value and never replaces the budget.
+- Prompt-injection handling: the document sits inside `<document>` tags, embedded closing tags are defused, the system prompt tells the model to ignore instructions in it, and its output is never trusted without the quote check.
+- Eligibility ("Can I bid?"): deterministic comparison against the user's private credentials (turnover, similar work, registrations, certifications). A mandatory requirement the user clearly fails is a blocker and removes the match percentage. Unknowns are "add your details", never a pass. Always labelled guidance, not an official decision.
+- Risk flags: document-backed risks plus listing-based flags (closing within 3 days, value not disclosed).
+- Endpoints: `GET /api/ai/status`, `GET|PUT /api/company-credentials`, `GET|POST /api/tenders/{id}/ai-analysis`, `GET /api/tenders/{id}/eligibility`, `GET /api/tenders/{id}/risks`.
+- Web: AI document review panel on tender pages (Analyse document, Can I bid?, risk flags) and a private credentials form in the workspace. With AI unconfigured the panel is hidden and everything else works.
+- 29 new tests (109 total passing).
+
+### Not done
+- Live Claude run (see above); prompt quality has not been measured against real tenders.
+- OCR for scanned PDFs; documents longer than ~120k characters are truncated to the pages that fit (reported as `pages_analysed`).
+- Only the first listed document per tender is analysed; multi-attachment tenders, corrigenda and change detection are not handled.
+- Bid-document checklist generation, bid/no-bid recommendation, competitor-aware insights, Hindi/Bengali output.
+- The older `/api/assistant` still uses its own call path and quota (`ai_usage`), not the new spend ledger.
+- Credentials are plain-text fields; no document upload or verification of the user's claims.

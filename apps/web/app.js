@@ -107,6 +107,68 @@ function controls(tender) {
   actions.append(whatsapp, share, copyLink, copySummary, documentLink, save);
   return actions;
 }
+const levelText = {high: 'High', moderate: 'Moderate', low: 'Low'};
+const statusText = {meets: 'Meets', does_not_meet: 'Does not meet', not_confirmed: 'Not confirmed', unknown: 'Add your details', manual_check: 'Check manually'};
+function cited(text, evidence) {
+  const item = node('li');
+  item.append(node('span', text));
+  if (evidence) {
+    const quote = node('blockquote', '“' + evidence.quote + '”', 'meta');
+    quote.append(node('span', ' — page ' + evidence.page));
+    item.append(quote);
+  }
+  return item;
+}
+function aiSection(title, items) {
+  const box = node('div');
+  box.append(node('h4', title));
+  const list = node('ul');
+  list.append(...(items.length ? items : [cited('Not found in the document.')]));
+  box.append(list);
+  return box;
+}
+function renderAnalysis(result) {
+  const parts = [node('p', 'Extracted by ' + result.model + ' from ' + result.pages_analysed + ' of ' + result.pages_total + ' pages' + (result.cached ? ' (saved result)' : '') + '. ' + result.disclaimer, 'meta')];
+  parts.push(aiSection('Key facts', result.facts.map(f => cited(f.key.replaceAll('_', ' ') + ': ' + f.value, f.evidence))));
+  parts.push(aiSection('Payment terms', result.payment_terms.map(p => cited(p.kind.replaceAll('_', ' ') + ': ' + p.description, p.evidence))));
+  parts.push(aiSection('Eligibility requirements', result.eligibility.map(e => cited((e.mandatory ? 'Mandatory · ' : 'Optional · ') + e.requirement, e.evidence))));
+  parts.push(aiSection('Risks found in the document', result.risks.map(r => cited(levelText[r.level] + ' · ' + r.explanation, r.evidence))));
+  if (result.not_found.length) parts.push(node('p', 'Not found in the document: ' + result.not_found.map(k => k.replaceAll('_', ' ')).join(', ') + '.', 'meta'));
+  if (result.rejected_claims.length) parts.push(node('p', result.rejected_claims.length + ' AI statement(s) were discarded because their quoted evidence was not on the cited page.', 'meta'));
+  return parts;
+}
+function renderEligibility(result) {
+  const parts = [node('p', result.summary, 'badge'), node('p', result.disclaimer, 'meta')];
+  if (result.match_percent !== null) parts.push(node('p', 'Match on assessable requirements: ' + result.match_percent + '%'));
+  parts.push(aiSection('Requirement check', result.requirements.map(r => cited(statusText[r.status] + ' · ' + r.requirement + ' — ' + r.detail, r.evidence))));
+  return parts;
+}
+function aiPanel(tender) {
+  const panel = node('section', null, 'ai-panel');
+  const out = node('div');
+  out.setAttribute('aria-live', 'polite');
+  const run = async (task, label) => {
+    if (!account) { el('auth').showModal(); return; }
+    out.replaceChildren(node('p', label));
+    try { out.replaceChildren(...await task()); } catch (error) { out.replaceChildren(node('p', error.message)); }
+  };
+  const base = '/tenders/' + encodeURIComponent(tender.id);
+  const post = {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'};
+  panel.append(node('h3', 'AI document review'),
+    node('p', 'Optional. Reads the official PDF and quotes the page for every statement. Always confirm against the source.', 'meta'));
+  const actions = node('div', null, 'actions');
+  actions.append(
+    button('Analyse document', () => run(async () => renderAnalysis(await api(base + '/ai-analysis', post)), 'Reading the official document…')),
+    button('Can I bid?', () => run(async () => renderEligibility(await api(base + '/eligibility')), 'Checking against your company details…')),
+    link('Edit my company details', '/workspace#credentials'));
+  panel.append(actions, out);
+  api('/ai/status').then(status => { if (!status.available) { actions.hidden = true; panel.append(node('p', 'AI review is not switched on for this site.', 'meta')); } }).catch(() => {});
+  api(base + '/risks').then(result => {
+    if (!result.flags.length) return;
+    out.before(aiSection('Risk flags', result.flags.map(f => cited(levelText[f.level] + ' · ' + f.explanation, f.evidence))));
+  }).catch(() => {});
+  return panel;
+}
 function record(tender, detail = false) {
   const article = node('article', null, 'card');
   const title = node(detail ? 'h2' : 'h3');
@@ -131,6 +193,7 @@ function record(tender, detail = false) {
     }
     article.append(attachments);
   }
+  if (detail) article.append(aiPanel(tender));
   if (detail) article.append(link('Add deadline to calendar', '/api/calendar/' + tender.id), link('Ask about this notice', '/assistant?tender=' + tender.id), link(tender.district + ' District source listing', tender.source), node('p', 'Snapshot checked ' + dateText(tender.checked) + '. Confirm submission times and changes in the official notice.', 'meta'));
   return article;
 }
@@ -577,11 +640,26 @@ async function loadWorkspace() {
     for (const key of ['name','district','trades']) el('company-form').elements[key].value = data.profile[key] || '';
     const cards = entries.map(entry => bidCard(entry, board));
     el('bid-list').replaceChildren(...(cards.length ? cards : [node('p','Open a tender and choose Open bid workspace to track it.')]));
+    const credentials = await api('/company-credentials');
+    const form = el('credentials-form').elements;
+    form.turnover_inr.value = credentials.turnover_inr || '';
+    form.similar_work_inr.value = credentials.similar_work_inr || '';
+    form.registrations.value = credentials.registrations.join('\n');
+    form.certifications.value = credentials.certifications.join('\n');
     await Promise.all([loadSavedContractors(), loadCalendar()]);
     el('workspace-content').hidden = false;
     el('workspace-status').textContent = '';
   } catch(error) { if (version === loadVersion) el('workspace-status').textContent = error.message; }
 }
+el('credentials-form').onsubmit = async event => {
+  event.preventDefault();
+  const form = event.target.elements;
+  const lines = text => text.split('\n').map(line => line.trim()).filter(Boolean);
+  const body = {turnover_inr: form.turnover_inr.value.trim() || null, similar_work_inr: form.similar_work_inr.value.trim() || null,
+    registrations: lines(form.registrations.value), certifications: lines(form.certifications.value)};
+  try { await api('/company-credentials', {method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)}); announce('Credentials saved.'); }
+  catch(error) { announce(error.message); }
+};
 el('company-form').onsubmit = async event => {
   event.preventDefault();
   const body = Object.fromEntries(new FormData(event.target));

@@ -51,6 +51,8 @@ def initialize():
         from .pipeline import initialize_pipeline
         initialize_pipeline(db)
         initialize_contractors(db)
+        from .ai import initialize_ai
+        initialize_ai(db)
 
 def decorate(row):
     current = today()

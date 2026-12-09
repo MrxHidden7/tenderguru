@@ -76,6 +76,12 @@
 </section>
 <section id="workspace-page" class="panel" hidden><h2>My workspace</h2><p id="workspace-status" role="status"></p><div id="workspace-content" hidden>
 <form id="company-form" class="stack"><h3>Company profile</h3><label>Company name<input name="name" required maxlength="180"></label><label>District<input name="district" maxlength="100"></label><label>Work categories<input name="trades" maxlength="500"></label><button class="primary">Save profile</button></form>
+<form id="credentials-form" class="stack"><h3 id="credentials">Bidding credentials (private)</h3><p class="source">Used only to compare against a tender's stated requirements. Never shown to anyone else. Guidance only, not an official eligibility decision.</p>
+<label>Average annual turnover (₹, digits only)<input name="turnover_inr" inputmode="numeric" maxlength="20"></label>
+<label>Largest similar work completed (₹, digits only)<input name="similar_work_inr" inputmode="numeric" maxlength="20"></label>
+<label>Registrations (one per line, e.g. Class III)<textarea name="registrations" rows="3" maxlength="2400"></textarea></label>
+<label>Certifications (one per line)<textarea name="certifications" rows="3" maxlength="2400"></textarea></label>
+<button class="primary">Save credentials</button></form>
 <h3>Bid pipeline</h3>
 <form id="stage-form" class="stack"><label>Add a custom stage<input name="name" maxlength="40" placeholder="e.g. Awaiting EMD" required></label><button>Add stage</button></form>
 <div id="bid-list" class="results"></div>

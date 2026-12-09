@@ -23,7 +23,7 @@ from .assistant import ask_claude, scoped_records
 from .awards import Award, find_awards
 from .import_bankura import parse, store_rows
 from .budget import budget as compute_budget
-from . import contractors, pipeline
+from . import ai, contractors, pipeline
 from .sharing import FORMATS, MAX_BULK, PUBLIC_FIELDS, bulk_text, channels, share_text, short_date
 from .registry import (CATEGORIES, DISTRICT_REGISTRY, HIERARCHY, SOURCES, coverage_summary, resolve_district)
 from .catalog import ROOT, DISTRICTS, DEPARTMENTS, SOURCE, connect, decorate, initialize, today
@@ -701,6 +701,102 @@ def contractor_correction(contractor_id: str, body: CorrectionRequest, request: 
                    (uid, contractor_id, body.kind, body.field, body.message,
                     datetime.now(timezone.utc).isoformat(timespec='seconds')))
     return {'received': True}
+
+
+class CredentialsBody(BaseModel):
+    turnover_inr: str | None = Field(None, max_length=20)
+    similar_work_inr: str | None = Field(None, max_length=20)
+    registrations: list[Annotated[str, StringConstraints(max_length=80)]] = Field(default_factory=list, max_length=30)
+    certifications: list[Annotated[str, StringConstraints(max_length=80)]] = Field(default_factory=list, max_length=30)
+
+
+class AISettingsBody(BaseModel):
+    enabled: bool | None = None
+    daily_usd_limit: Annotated[str, StringConstraints(pattern=r'^\d{1,6}(\.\d{1,2})?$')] | None = None
+    user_daily_calls: int | None = Field(None, ge=0, le=1000)
+
+
+class AnalysisRequest(BaseModel):
+    refresh: bool = False
+
+
+def ai_failure(error):
+    raise HTTPException(error.status, error.message)
+
+
+@app.get('/api/ai/status')
+def ai_status():
+    with connect() as db:
+        enabled = ai.settings(db)['enabled']
+    return {'enabled': enabled, 'configured': ai.configured(), 'available': enabled and ai.configured(),
+            'note': 'AI analysis is optional. Listings, filters, sharing and pipeline work without it.'}
+
+
+@app.get('/api/company-credentials')
+def read_credentials(request: Request):
+    return ai.get_credentials(current_user(request)[0])
+
+
+@app.put('/api/company-credentials')
+def write_credentials(body: CredentialsBody, request: Request):
+    try:
+        return ai.save_credentials(current_user(request)[0], body.turnover_inr, body.similar_work_inr,
+                                   body.registrations, body.certifications)
+    except ai.AIError as error:
+        ai_failure(error)
+
+
+@app.get('/api/tenders/{tender_id}/ai-analysis')
+def read_analysis(tender_id: str, request: Request):
+    """Stored analysis only. Never calls Claude, never spends."""
+    current_user(request)
+    load_tender(tender_id)
+    found = ai.cached_analysis(tender_id)
+    if not found:
+        raise HTTPException(404, 'No AI analysis exists for this tender yet.')
+    return found | {'cached': True}
+
+
+@app.post('/api/tenders/{tender_id}/ai-analysis')
+def run_analysis(tender_id: str, request: Request, body: AnalysisRequest = AnalysisRequest()):
+    uid = current_user(request)[0]
+    record = load_tender(tender_id)
+    try:
+        return ai.analyze_tender(record, uid, refresh=body.refresh)
+    except ai.AIError as error:
+        ai_failure(error)
+
+
+@app.get('/api/tenders/{tender_id}/eligibility')
+def tender_eligibility(tender_id: str, request: Request):
+    uid = current_user(request)[0]
+    load_tender(tender_id)
+    found = ai.cached_analysis(tender_id)
+    if not found:
+        raise HTTPException(409, 'Run the AI analysis for this tender first.')
+    return ai.check_eligibility(found, ai.get_credentials(uid)) | {'doc_hash': found['doc_hash']}
+
+
+@app.get('/api/tenders/{tender_id}/risks')
+def tender_risks(tender_id: str):
+    record = load_tender(tender_id)
+    found = ai.cached_analysis(tender_id)
+    return {'analysed': bool(found), 'flags': ai.risk_flags(record, found),
+            'note': None if found else 'Document-based risks appear after the AI analysis is run.'}
+
+
+@app.get('/api/admin/ai')
+def admin_ai(request: Request):
+    operator(request)
+    return ai.usage_summary() | {'configured': ai.configured()}
+
+
+@app.put('/api/admin/ai')
+def admin_ai_settings(body: AISettingsBody, request: Request):
+    operator(request)
+    with connect() as db:
+        ai.update_settings(db, body.enabled, body.daily_usd_limit, body.user_daily_calls)
+    return ai.usage_summary() | {'configured': ai.configured()}
 
 
 @app.get('/api/admin/corrections')
