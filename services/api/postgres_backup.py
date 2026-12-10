@@ -17,7 +17,18 @@ from .migrate_postgres import identifier
 
 
 def tool(command):
-    env = {**os.environ, 'PGDATABASE': os.environ['TENDERGURU_DATABASE_URL'], 'PGCONNECT_TIMEOUT': '10'}
+    from psycopg.conninfo import conninfo_to_dict
+    from psycopg.pq import Conninfo
+    # Expand URI settings into libpq's documented environment parameters.
+    # PGDATABASE itself is a database name, not a reliable URI transport for
+    # all command-line client versions. Clear inherited PG routing settings.
+    variables = {option.keyword.decode(): option.envvar.decode() for option in Conninfo.get_defaults() if option.envvar}
+    env = {key: value for key, value in os.environ.items() if key not in variables.values()}
+    env['PGCONNECT_TIMEOUT'] = '10'
+    for key, value in conninfo_to_dict(os.environ['TENDERGURU_DATABASE_URL']).items():
+        if key not in variables:
+            raise ValueError('Database URL uses an option unavailable to PostgreSQL backup clients')
+        env[variables[key]] = value
     # URL/password never appears in argv or subprocess output.
     try:
         result = subprocess.run(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=600)
