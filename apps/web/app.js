@@ -219,13 +219,26 @@ function valueInfo(tender) {
 // Many district listings are typed in capitals. Show them in title case, keeping acronyms such as PWD or WBSEDCL.
 const KEEP_UPPER = new Set(('PWD PHE PHED NHAI KMDA KMC HMC BMC CMOH ICDS PMAY PMGSY MGNREGS MGNREGA BDO SDO SDM ADM DM NIT NIQ NIB EOI RFP RFQ BOQ EMD GST ' +
   'CCTV LED RCC PCC HDPE UPVC PVC SITC AMC CAMC ICT UPS ICU OPD IPD PHC CHC BPHC SHG SC ST OBC HT LT BT CC MS GI DI ISI ISO LPG CNG AC DG IT NH SH ' +
-  'MDR ODR WB ZP GP PS II III IV VI VII VIII IX XI XII').split(' '));
+  'MDR ODR WB ZP GP PS II III IV VI VII VIII IX XI XII WBSEDCL WBSETCL WBIDC HIDCO WBHIDCO NABARD AIIMS KMWSA MGNREGA MGNREGS WBSRDA ' +
+  'WBSIDCL NIRDPR WBPHED SAIL BHEL ONGC COVID FSSAI VBGRAMG SASCI').split(' '));
+// Words that district sites often shout inside otherwise normal titles. Unknown capitals are left alone, so acronyms survive.
+const SHOUTED = new Set(('NOTICE NOTICES INVITING INVITED INVITES TENDER TENDERS QUOTATION QUOTATIONS OFFICE DISTRICT MAGISTRATE BLOCK DEVELOPMENT ' +
+  'CORRIGENDUM CORRIGENDA SUPPLY WORKS CONSTRUCTION REPAIR REPAIRS HIRING VEHICLE VEHICLES ZILLA PARISHAD PANCHAYAT SAMITY SAMITI ' +
+  'MUNICIPALITY CORPORATION HOSPITAL COLLEGE SCHOOL MEDICAL HEALTH BUILDING AGRICULTURE ADMINISTRATION ASSISTANT DIRECTOR EXECUTIVE ' +
+  'ENGINEER OFFICER PUBLISH PUBLISHED AGAINST AUCTION EXPRESSION INTEREST SEALED CHARGES MONTHLY BASIS JUDGE CONSERVATION DIVISION ' +
+  'CIRCLE QUALIFICATION GOVERNMENT DEPARTMENT').split(' '));
+const districtWords = () => new Set([...(el('district')?.options || [])].map(option => option.value.toUpperCase()).filter(Boolean));
 const SMALL_WORDS = new Set('a an and as at by for from in into is of on or per the to via with cum under upto'.split(' '));
 // Some sources were decoded with the wrong character set, turning a dash into "â" plus control characters.
 const tidy = text => String(text || '').replace(/â[\u0080-\u009f]{0,2}/g, '–').replace(/[\u0080-\u009f]/g, '');
 function niceTitle(text) {
   const raw = tidy(text), letters = raw.replace(/[^A-Za-z]/g, '');
-  if (letters.length < 12 || letters.replace(/[^A-Z]/g, '').length / letters.length < 0.6) return raw;
+  if (letters.length < 12 || letters.replace(/[^A-Z]/g, '').length / letters.length < 0.6) {
+    // Mostly normal case: soften only long shouted words such as NOTICE INVITING, never acronyms or codes.
+    const places = districtWords();
+    return raw.replace(/\b[A-Z]{5,}\b/g, (word, at, whole) => (SHOUTED.has(word) || places.has(word)) &&
+      whole[at - 1] !== '/' && whole[at + word.length] !== '/' ? word[0] + word.slice(1).toLowerCase() : word);
+  }
   let first = true;
   return raw.replace(/[A-Za-z][A-Za-z']*/g, (word, at, whole) => {
     const opening = first;
@@ -234,7 +247,7 @@ function niceTitle(text) {
     if (/[a-z]/.test(word) || code || KEEP_UPPER.has(word) || (word.length >= 4 && !/[AEIOU]/.test(word))) return word;
     const lower = word.toLowerCase();
     if (!opening && SMALL_WORDS.has(lower)) return lower;
-    if (word.length <= 2 && !SMALL_WORDS.has(lower) && word !== 'NO') return word;
+    if (word.length <= 2 && !SMALL_WORDS.has(lower) && word !== 'NO' && word !== 'RE') return word;
     return lower[0].toUpperCase() + lower.slice(1);
   });
 }
