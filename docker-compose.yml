@@ -14,7 +14,7 @@ services:
   fetcher:
     build: .
     restart: unless-stopped
-    command: ["/bin/sh", "-c", "while true; do python -u -m services.api.district_sources; sleep 21600; done"]
+    command: ["python", "-u", "-m", "services.api.all_sources", "--hourly"]
     volumes:
       - catalogue:/data
 volumes:
