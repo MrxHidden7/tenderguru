@@ -128,3 +128,5 @@ The development access audit and bounded collection results are recorded in
 These are development observations, not the live AWS catalogue or an assertion
 of complete coverage. The pass imported 50 distinct notice records and recorded
 5,807 distinct potential document links; 5,782 still required metadata extraction.
+
+PostgreSQL catalogue support and the verified SQLite migration command are documented in [docs/postgresql.md](docs/postgresql.md). AWS provisioning and complete source coverage remain pending.
