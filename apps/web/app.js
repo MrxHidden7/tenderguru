@@ -1714,7 +1714,8 @@ async function loadAdminOps() {
   const collection = await api('/admin/source-collection');
   const names = Object.fromEntries((await api('/sources')).sources.map(source => [source.id, source.name]));
   el('source-collection-note').textContent = collection.sources.length + ' source checks recorded · ' +
-    (collection.intake.extraction_required || 0) + ' documents need metadata extraction.';
+    (collection.intake.extraction_required || 0) + ' current documents need details read from the PDF · ' +
+    (collection.intake.expired || 0) + ' closed or old notices set aside · ' + (collection.intake.imported || 0) + ' published.';
   el('source-collection-results').replaceChildren(...collection.sources.map(source =>
     node('li', (names[source.source_id] || source.source_id) + ' · ' + source.state.replaceAll('_', ' ') + ' · ' +
       source.imported + ' notices parsed · ' + source.pending + ' pages queued · ' + source.detail)));
@@ -1723,7 +1724,8 @@ async function loadAdminOps() {
     const intake = await api('/admin/source-intake?offset=' + offset);
     el('source-intake-results').append(...intake.records.map(item => {
       const row = node('li', (names[item.source_id] || item.source_id) + ' · ');
-      row.append(link(item.title, item.document_url), document.createTextNode(' · needs extraction'));
+      row.append(link(item.title, item.document_url), document.createTextNode(
+        item.missing.length ? ' · needs ' + item.missing.join(', ') : ' · dates need checking'));
       return row;
     }));
     el('source-intake-more').hidden = intake.next_offset === null;

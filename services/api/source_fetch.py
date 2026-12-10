@@ -112,6 +112,135 @@ def structured_rows(content, current, source):
     return rows
 
 
+# Most documents the collector finds sit in rows or list items that print the notice's own details beside the link:
+# "NIT No.: X Dated: 11.12.2026 Details: ... Closing Date & Time: 07.01.2027". Those details are read from that text
+# only when a label names them; nothing is guessed from the PDF's file name or the page's date.
+ARCHIVE_DAYS = 120  # a notice whose newest date is this old has long closed: tender windows run weeks, not months
+_MONTHS = r'jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec'
+_ROW_DATE = (r'(?:\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|'
+             r'\d{1,2}(?:st|nd|rd|th)?[\s.-]*(?:' + _MONTHS + r')[a-z]*[\s.,-]*\d{4})')
+ROW_DATE = re.compile(r'(?<![\d/.-])' + _ROW_DATE + r'(?![\d/])', re.I)
+CLOSING = re.compile(r'\b(?:closing|last|end|due)\s+(?:date|day|time)\b[^0-9]{0,40}?(' + _ROW_DATE + ')', re.I)
+OPENING = re.compile(r'\b(?:dated|date\s+of\s+(?:publication|issue|upload)|published(?:\s+on)?|publishing\s+date|'
+                     r'publication\s+date|start(?:ing)?\s+date|issue\s+date|upload(?:ed)?(?:\s+on|\s+date)?)\b'
+                     r'[^0-9]{0,30}?(' + _ROW_DATE + ')', re.I)
+REFERENCE = re.compile(r'\b(?:e-?)?(?:NIT|NIQ|NIeT|RFP|EOI|tender)\s*(?:no|number)\b\.?[\s:.\-–]*'
+                       r'(\S.{2,80}?)(?=\s+(?:dated|date|details|name)\b|\s*$)', re.I)
+DETAILS = re.compile(r'\b(?:details|name\s+of\s+(?:the\s+)?works?|subject)\s*[:\-–]+\s*(.+?)'
+                     r'(?=\s*(?:click here|starting date|start date|closing date|last date|end date|$))', re.I)
+FILLER = re.compile(r'\b(?:click here(?: for (?:more )?details)?|download|view(?: pdf)?|read more)\b', re.I)
+AWARD = re.compile(r'\baward\b|\bwork\s+order\b|\bresult\b', re.I)
+
+
+def row_date(text):
+    text = re.sub(r'(\d)(?:st|nd|rd|th)\b', r'\1', text.strip(), flags=re.I)
+    if re.search('[a-z]', text, re.I):
+        text = re.sub(r'[\s.,-]+', ' ', text)
+    for fmt in ('%Y-%m-%d', '%d/%m/%Y', '%d-%m-%Y', '%d.%m.%Y', '%d %b %Y', '%d %B %Y'):
+        try:
+            return datetime.strptime(text, fmt).date().isoformat()
+        except ValueError:
+            pass
+    return None
+
+
+def row_dates(text):
+    """The closing date, listing date and newest date printed beside one notice, as ISO strings or None."""
+    closes = {day for day in (row_date(match[1]) for match in CLOSING.finditer(text)) if day}
+    opens = [day for day in (row_date(match[1]) for match in OPENING.finditer(text)) if day and day not in closes]
+    other = {day for day in (row_date(match[0]) for match in ROW_DATE.finditer(text)) if day} - closes
+    # Without a publication label, the only other date printed beside the notice is the date it was listed.
+    listed = opens[0] if opens else (next(iter(other)) if len(other) == 1 else None)
+    every = closes | other
+    return {'opens': listed, 'closes': max(closes) if closes else None, 'newest': max(every) if every else None}
+
+
+def row_district(text, source):
+    fixed = registry.resolve_district((source or {}).get('scope_district') or '')
+    found = registry.find_districts(text)
+    return fixed or (found[0] if len(found) == 1 else None)
+
+
+def missing_details(evidence, source):
+    """What a waiting document's own text does not say, for the admin intake list."""
+    dates = row_dates(evidence)
+    gaps = [name for name, day in (('publication date', dates['opens']), ('closing date', dates['closes'])) if not day]
+    return gaps + ([] if row_district(evidence, source) else ['district'])
+
+
+def notice_title(document):
+    text = ' '.join(document['evidence'].split())
+    details = DETAILS.search(text)
+    if details:
+        return details[1][:300]
+    label = ' '.join(document['title'].split())
+    if len(label) > 15 and not FILLER.sub('', label).strip(' .:-'):
+        label = ''
+    if len(label) > 15:
+        return label[:300]
+    # The row's own words, without its serial number, link words or the labelled dates shown beside the title.
+    text = FILLER.sub('', OPENING.sub('', CLOSING.sub('', re.sub(r'^\d{1,4}[.)]?\s+', '', text))))
+    text = re.sub(r'\(\s*[:\-–]*\s*\)', '', text)
+    return ' '.join(text.split()).strip(' .,:;-|')[:300]
+
+
+def evidence_row(document, source, listing, today):
+    """A notice from the text printed beside its PDF link, only when that text states every detail a notice needs."""
+    if not urlsplit(document['url']).path.lower().endswith('.pdf') or AWARD.search(document['evidence']):
+        return None  # award and result notices need the dedicated winner extractor
+    dates = row_dates(document['evidence'])
+    district = row_district(document['evidence'], source)
+    if not (dates['opens'] and dates['closes'] and dates['opens'] <= dates['closes'] and district):
+        return None
+    if dates['closes'] < (today - timedelta(days=ARCHIVE_DAYS)).isoformat():
+        return None
+    title = notice_title(document)
+    if not title:
+        return None
+    reference = REFERENCE.search(' '.join(document['evidence'].split()))
+    notice_type = ('Corrigendum' if re.search('corrigend', title, re.I) else
+                   'Cancellation notice' if re.search('cancel', title, re.I) else 'Tender notice')
+    return {'id': 'public-' + hashlib.sha256(document['url'].encode()).hexdigest()[:32],
+            'title': title, 'reference': reference[1].strip(' ,;') if reference else title,
+            'opens': dates['opens'], 'closes': dates['closes'], 'district': district, 'department': 'Unclassified',
+            'document': document['url'], 'documents': [document['url']], 'source': listing,
+            'source_id': source['id'], 'authority': source['name'], 'notice_type': notice_type,
+            'checked': today.isoformat()}
+
+
+def intake_state(evidence, today):
+    """A document that cannot be published waits for an admin only while its notice may still be open."""
+    dates = row_dates(evidence)
+    if dates['closes'] and dates['closes'] < today.isoformat():
+        return 'expired'
+    if not dates['closes'] and dates['newest'] and dates['newest'] < (today - timedelta(days=ARCHIVE_DAYS)).isoformat():
+        return 'expired'
+    return 'extraction_required'
+
+
+def review_intake(today=None):
+    """Sort waiting documents again as time passes: publish what their saved text proves, set aside closed notices."""
+    today = today or catalog.today()
+    sources = {source['id']: source for source in registry.SOURCES}
+    counts = {'imported': 0, 'expired': 0, 'extraction_required': 0}
+    with catalog.connect() as db:
+        waiting = db.execute("SELECT id,source_id,document_url,listing_url,title,evidence FROM collection_intake "
+                             "WHERE state='extraction_required'").fetchall()
+        rows = []
+        for key, source_id, url, listing, title, evidence in waiting:
+            document = {'url': url, 'title': title, 'evidence': evidence}
+            row = evidence_row(document, sources[source_id], listing, today) if source_id in sources else None
+            state = 'imported' if row else intake_state(evidence, today)
+            known = db.execute("SELECT 1 FROM tenders WHERE json_extract(data,'$.document')=? LIMIT 1", (url,)).fetchone()
+            if row and not known:  # a document another source already published is not stored twice
+                rows.append(row)
+            counts[state] += 1
+            if state != 'extraction_required':
+                db.execute('UPDATE collection_intake SET state=? WHERE id=?', (state, key))
+        store_rows(db, rows)
+    return counts
+
+
 def initialize(db):
     db.executescript('''
     CREATE TABLE IF NOT EXISTS collection_status (
@@ -316,7 +445,7 @@ def seeds(source):
 def collect(source, *, probe=False, max_pages=MAX_PAGES, client=None):
     source_id = source['id']
     checked = stamp()
-    count = imported = candidates = attempts = 0
+    count = imported = candidates = current = attempts = 0
     state, detail = 'unresolved', 'No publication URL supplied; official directory mapping is needed'
     if source.get('access_state'):
         # A hijacked domain or a CAPTCHA-gated portal: never fetched; the finding is the status.
@@ -364,6 +493,9 @@ def collect(source, *, probe=False, max_pages=MAX_PAGES, client=None):
                     pass  # Keep evidence in intake instead of inventing a general parser.
             if not rows:
                 rows = structured_rows(content, final_url, source)
+            tabled = {row['document'] for row in rows}
+            rows += [row for row in (evidence_row(doc, source, final_url, catalog.today())
+                                     for doc in documents if doc['url'] not in tabled) if row]
             for row in rows:
                 row['source_id'] = source_id
                 row['authority'] = source['name']
@@ -384,11 +516,13 @@ def collect(source, *, probe=False, max_pages=MAX_PAGES, client=None):
                 imported_urls = {row['document'] for row in rows}
                 for doc in documents:
                     key = hashlib.sha256((source_id + '\n' + doc['url']).encode()).hexdigest()
+                    waiting = 'imported' if doc['url'] in imported_urls else intake_state(doc['evidence'], catalog.today())
+                    current += waiting == 'extraction_required'
                     db.execute('INSERT INTO collection_intake VALUES (?,?,?,?,?,?,?,?,?) '
                                'ON CONFLICT(id) DO UPDATE SET title=excluded.title,evidence=excluded.evidence,'
                                'last_seen=excluded.last_seen,state=excluded.state',
                                (key, source_id, doc['url'], final_url, doc['title'], doc['evidence'], checked, checked,
-                                'imported' if doc['url'] in imported_urls else 'extraction_required'))
+                                waiting))
                 for document in imported_urls:
                     db.execute('UPDATE collection_intake SET state=? WHERE document_url=?', ('imported', document))
                 candidates += len(documents)
@@ -404,9 +538,11 @@ def collect(source, *, probe=False, max_pages=MAX_PAGES, client=None):
                             queue.append((next_url, depth + 1))
                 elif next_pages:
                     failures.append(('discovery_limit', 'Discovery depth limit reached; dedicated pagination needs validation'))
-            state = 'collecting' if imported else 'extraction_required' if candidates else 'connector_required'
+            state = ('collecting' if imported else 'extraction_required' if current else
+                     'no_current_notices' if candidates else 'connector_required')
             detail = ('Collected notices with published dates and district evidence' if imported else
-                      'Documents saved in intake; metadata extraction is required' if candidates else
+                      'Current documents saved in intake; their details must be read from the PDF' if current else
+                      'Only closed or old notices found; nothing current to publish' if candidates else
                       'Page accessible; no supported tender records extracted')
         except Exception as error:
             failures.append((getattr(error, 'state', 'fetch_error'), (type(error).__name__ + ': ' + str(error))[:300]))
@@ -464,7 +600,10 @@ def run(sources=None, *, probe=False, max_pages=MAX_PAGES):
         return results
 
     with ThreadPoolExecutor(max_workers=6) as pool:
-        return [result for group_result in pool.map(group, groups.values()) for result in group_result]
+        results = [result for group_result in pool.map(group, groups.values()) for result in group_result]
+    if not probe:
+        print(json.dumps({'intake_review': review_intake()}), flush=True)
+    return results
 
 
 def main():

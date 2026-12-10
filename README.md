@@ -102,7 +102,12 @@ then bounded discovery of registered public authority websites. It follows publi
 procurement links, persists a resumable page queue, and saves document links and evidence
 to an intake queue. A general table extractor imports only rows with a supported title,
 explicit publication and closing dates, a known district, and an official PDF link.
-Other documents remain in intake; they are not counted as live tender records.
+The same evidence rule applies to the text printed beside each document link: a notice
+is published only when that text gives its publication date, a labelled closing date and
+exactly one district. A document whose labelled closing date has passed, or whose newest
+date is more than 120 days old, is set aside as expired. Only current documents wait in
+intake, and the admin list shows what each one's text lacks. Intake is re-sorted after
+every pass, so notices drop out of the list as they close.
 
 Admin shows access errors, verification gates, unresolved authorities, remaining pages
 and documents awaiting extraction. `/api/admin/source-intake` supports pagination.
@@ -125,4 +130,7 @@ The development access audit and bounded collection results are recorded in
 [`docs/source-validation-2026-12-10.json`](docs/source-validation-2026-12-10.json).
 These are development observations, not the live AWS catalogue or an assertion
 of complete coverage. The pass imported 50 distinct notice records and recorded
-5,807 distinct potential document links; 5,782 still required metadata extraction.
+5,807 distinct potential document links; 5,782 then still required metadata extraction.
+Most were old notices on department archive pages: re-sorted with the rule above, a
+3,051-document sample from the eight largest sources gave 19 published notices, 2,567
+closed or old notices set aside and 465 current documents whose details are in the PDF.
