@@ -1,0 +1,572 @@
+{
+  "checked": "2026-12-10",
+  "note": "Publication routes only; none of these mappings alone claims complete or validated extraction.",
+  "routes": {
+    "cpwd": {
+      "url": "https://cpwd.gov.in/cpwde_tender.aspx",
+      "observed": "2026-12-10",
+      "evidence_url": "https://cpwd.gov.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-0-2-0-0": {
+      "url": "https://wb.gov.in/government-tender.aspx",
+      "observed": "2026-12-10",
+      "evidence_url": "https://wb.gov.in/government-tender.aspx",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-2-1-0-0": {
+      "url": "https://wbphed.gov.in/en/tenders",
+      "observed": "2026-12-10",
+      "evidence_url": "https://wbphed.gov.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-2-3-0-0": {
+      "url": "https://prd.wb.gov.in/tenders/list",
+      "observed": "2026-12-10",
+      "evidence_url": "https://prd.wb.gov.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-2-4-0-0": {
+      "url": "https://udma.wb.gov.in/tender",
+      "observed": "2026-12-10",
+      "evidence_url": "https://udma.wb.gov.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate",
+      "max_listing_bytes": 8000000
+    },
+    "scope-2-14-0-0": {
+      "url": "https://wbtourism.gov.in/home/tender",
+      "observed": "2026-12-10",
+      "evidence_url": "https://wbtourism.gov.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-2-20-0-0": {
+      "url": "https://home.wb.gov.in/tender",
+      "observed": "2026-12-10",
+      "evidence_url": "https://home.wb.gov.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-4-2-0-0": {
+      "url": "https://bmcwbgov.in/index.php/important-links/tender",
+      "observed": "2026-12-10",
+      "evidence_url": "https://bmcwbgov.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-4-4-0-0": {
+      "url": "https://durgapurmunicipalcorporation.org/tender.php",
+      "observed": "2026-12-10",
+      "evidence_url": "https://durgapurmunicipalcorporation.org",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-4-5-0-0": {
+      "url": "https://www.siligurismc.in/tender.php",
+      "observed": "2026-12-10",
+      "evidence_url": "https://siligurismc.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-4-9-0-0": {
+      "url": "https://kmda.wb.gov.in/main/active_tenders",
+      "observed": "2026-12-10",
+      "evidence_url": "https://kmda.wb.gov.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-4-10-0-0": {
+      "url": "https://www.wbhidcoltd.com/tender",
+      "observed": "2026-12-10",
+      "evidence_url": "https://wbhidcoltd.com",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-4-11-0-0": {
+      "url": "https://nkdamar.org/tender/new",
+      "observed": "2026-12-10",
+      "evidence_url": "https://nkdamar.org",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-4-12-0-0": {
+      "url": "https://addaonline.in/tenders/about-etendering/",
+      "observed": "2026-12-10",
+      "evidence_url": "https://addaonline.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-4-13-0-0": {
+      "url": "https://hda.gov.in/tender",
+      "observed": "2026-12-10",
+      "evidence_url": "https://hda.gov.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-4-14-0-0": {
+      "url": "https://sjda.org/Tender/0",
+      "observed": "2026-12-10",
+      "evidence_url": "https://sjda.org",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-4-15-0-0": {
+      "url": "https://dsda.org.in/current-tenders",
+      "observed": "2026-12-10",
+      "evidence_url": "https://dsda.org.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-6-1-0-0": {
+      "url": "https://wbsetcl.in/tender.php",
+      "observed": "2026-12-10",
+      "evidence_url": "https://wbsetcl.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-6-3-0-0": {
+      "url": "https://dpl.net.in/tender-details/eyJpdiI6IjZka01Ba1htWE4ycmdUT0huTzZzVmc9PSIsInZhbHVlIjoiaVhhQ2dtaXpTVjEySEd6TDFoQkFzQT09IiwibWFjIjoiZDFkNGEzMjY5ZGNiMDNlZTJjODVlZGExNTVkYTI3MDNmNGY",
+      "observed": "2026-12-10",
+      "evidence_url": "https://dpl.net.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-6-4-0-0": {
+      "url": "https://www.wbreda.org/category/tenders-archive/",
+      "observed": "2026-12-10",
+      "evidence_url": "https://wbreda.org",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-6-10-0-0": {
+      "url": "https://wbidc.com/home/tenders-and-notices",
+      "observed": "2026-12-10",
+      "evidence_url": "https://wbidc.com",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-6-12-0-0": {
+      "url": "https://www.wbsidcl.in/others/downloads/tenders/engineering-tenders",
+      "observed": "2026-12-10",
+      "evidence_url": "https://wbsidcl.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-6-14-0-0": {
+      "url": "https://webel.in/tenders",
+      "observed": "2026-12-10",
+      "evidence_url": "https://webel.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-6-15-0-0": {
+      "url": "https://wbfdc.com/tender.php",
+      "observed": "2026-12-10",
+      "evidence_url": "https://wbfdc.com",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-6-18-0-0": {
+      "url": "https://wbstcb.bank.in/tenders",
+      "observed": "2026-12-10",
+      "evidence_url": "https://wbstcb.com",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-6-19-0-0": {
+      "url": "https://wbkvib.org.in/khadi/index.php/homepage/notices-tenders.html",
+      "observed": "2026-12-10",
+      "evidence_url": "https://wbkvib.org.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-6-23-0-0": {
+      "url": "https://nbstc.in/tender.php",
+      "observed": "2026-12-10",
+      "evidence_url": "https://nbstc.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-7-0-0-0": {
+      "url": "https://wbmsc.gov.in/tender.php",
+      "observed": "2026-12-10",
+      "evidence_url": "https://wbmsc.gov.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-7-7-0-0": {
+      "url": "https://esic.gov.in/tenders",
+      "observed": "2026-12-10",
+      "evidence_url": "https://esic.gov.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-8-4-0-0": {
+      "url": "https://klyuniv.ac.in/tender/",
+      "observed": "2026-12-10",
+      "evidence_url": "https://klyuniv.ac.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-8-6-0-0": {
+      "url": "https://rbu.ac.in/home/tender",
+      "observed": "2026-12-10",
+      "evidence_url": "https://rbu.ac.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-8-9-0-0": {
+      "url": "https://cbpbu.ac.in/tender-notice.php",
+      "observed": "2026-12-10",
+      "evidence_url": "https://cbpbu.ac.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-8-11-0-0": {
+      "url": "https://ugb.ac.in/tender.php",
+      "observed": "2026-12-10",
+      "evidence_url": "https://ugb.ac.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-8-14-0-0": {
+      "url": "https://aliah.ac.in/tender.php",
+      "observed": "2026-12-10",
+      "evidence_url": "https://aliah.ac.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-8-15-0-0": {
+      "url": "https://dhwu.ac.in/tender.php",
+      "observed": "2026-12-10",
+      "evidence_url": "https://dhwu.ac.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-8-16-0-0": {
+      "url": "https://sanskritcollegeanduniversity.ac.in/tender.php",
+      "observed": "2026-12-10",
+      "evidence_url": "https://sanskritcollegeanduniversity.ac.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-8-20-0-0": {
+      "url": "https://bckv.edu.in/index.php/en/tenders-en",
+      "observed": "2026-12-10",
+      "evidence_url": "https://bckv.edu.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-8-21-0-0": {
+      "url": "https://www.ubkv.ac.in/tender/",
+      "observed": "2026-12-10",
+      "evidence_url": "https://ubkv.ac.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-8-22-0-0": {
+      "url": "https://www.nujs.edu/home/tenders/",
+      "observed": "2026-12-10",
+      "evidence_url": "https://nujs.edu",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-9-3-0-0": {
+      "url": "https://wbbme.org/tender",
+      "observed": "2026-12-10",
+      "evidence_url": "https://wbbme.org",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-9-9-0-0": {
+      "url": "https://kolkatapolice.gov.in/tenders/",
+      "observed": "2026-12-10",
+      "evidence_url": "https://kolkatapolice.gov.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-10-0-0-0": {
+      "url": "https://er.indianrailways.gov.in/offerings/tenders",
+      "observed": "2026-12-10",
+      "evidence_url": "https://er.indianrailways.gov.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-10-1-0-0": {
+      "url": "https://ser.indianrailways.gov.in/offerings/tenders",
+      "observed": "2026-12-10",
+      "evidence_url": "https://ser.indianrailways.gov.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-10-2-0-0": {
+      "url": "https://nfr.indianrailways.gov.in/offerings/tenders",
+      "observed": "2026-12-10",
+      "evidence_url": "https://nfr.indianrailways.gov.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-10-3-0-0": {
+      "url": "https://mtp.indianrailways.gov.in/offerings/tenders-related",
+      "observed": "2026-12-10",
+      "evidence_url": "https://mtp.indianrailways.gov.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-10-4-0-0": {
+      "url": "https://clw.indianrailways.gov.in/offerings/tenders",
+      "observed": "2026-12-10",
+      "evidence_url": "https://clw.indianrailways.gov.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-10-5-0-0": {
+      "url": "https://kmrc.in/tenders.php?content_type=active",
+      "observed": "2026-12-10",
+      "evidence_url": "https://kmrc.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-10-7-0-0": {
+      "url": "https://ircon.org/tender/tender-notice",
+      "observed": "2026-12-10",
+      "evidence_url": "https://ircon.org",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-10-8-0-0": {
+      "url": "https://rites.com/tender",
+      "observed": "2026-12-10",
+      "evidence_url": "https://rites.com",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-10-12-0-0": {
+      "url": "https://nhidcl.com/tender",
+      "observed": "2026-12-10",
+      "evidence_url": "https://nhidcl.com",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-10-18-0-0": {
+      "url": "https://mes.gov.in/tenders",
+      "observed": "2026-12-10",
+      "evidence_url": "https://mes.gov.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-10-21-0-1": {
+      "url": "https://crpf.mha.gov.in/hi/Tenders",
+      "observed": "2026-12-10",
+      "evidence_url": "https://crpf.gov.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-10-21-0-2": {
+      "url": "https://cisf.mha.gov.in/cisf_dbim_hindi/tender.php",
+      "observed": "2026-12-10",
+      "evidence_url": "https://cisf.gov.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-10-23-0-0": {
+      "url": "https://grse.in/tender/",
+      "observed": "2026-12-10",
+      "evidence_url": "https://grse.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-10-24-0-0": {
+      "url": "https://aweil.in/tender",
+      "observed": "2026-12-10",
+      "evidence_url": "https://aweil.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-11-0-0-0": {
+      "url": "https://www.coalindia.in/tenders/",
+      "observed": "2026-12-10",
+      "evidence_url": "https://coalindia.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-11-2-0-1": {
+      "url": "https://www.bharatpetroleum.in/tenders/tenders.aspx",
+      "observed": "2026-12-10",
+      "evidence_url": "https://bharatpetroleum.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-11-5-0-0": {
+      "url": "https://www.balmerlawrie.com/tenders/active-tenders",
+      "observed": "2026-12-10",
+      "evidence_url": "https://balmerlawrie.com",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-11-6-0-0": {
+      "url": "https://bridgeroof.co.in/tenders",
+      "observed": "2026-12-10",
+      "evidence_url": "https://bridgeroof.co.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-11-7-0-0": {
+      "url": "https://andrewyule.com/tender_display.php?type=T3Blbg==",
+      "observed": "2026-12-10",
+      "evidence_url": "https://andrewyule.com",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-11-8-0-0": {
+      "url": "https://hindustancopper.com/HindiPage/TenderList",
+      "observed": "2026-12-10",
+      "evidence_url": "https://hindustancopper.com",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-11-9-0-2": {
+      "url": "https://epi.gov.in/tender",
+      "observed": "2026-12-10",
+      "evidence_url": "https://epi.gov.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-11-9-0-3": {
+      "url": "https://www.wapcos.co.in/hindi/currenttender/",
+      "observed": "2026-12-10",
+      "evidence_url": "https://wapcos.co.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-11-11-0-1": {
+      "url": "https://jutecorp.in/hi/active-tenders",
+      "observed": "2026-12-10",
+      "evidence_url": "https://jutecorp.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-11-12-0-0": {
+      "url": "https://www.spmcil.com/tenders/",
+      "observed": "2026-12-10",
+      "evidence_url": "https://spmcil.com",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-11-13-0-1": {
+      "url": "https://www.indiapost.gov.in/tenders",
+      "observed": "2026-12-10",
+      "evidence_url": "https://indiapost.gov.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-11-14-0-0": {
+      "url": "https://www.epfo.gov.in/tender-notices/",
+      "observed": "2026-12-10",
+      "evidence_url": "https://epfindia.gov.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-11-15-0-1": {
+      "url": "https://uco.bank.in/tenders/notices",
+      "observed": "2026-12-10",
+      "evidence_url": "https://ucobank.com",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-11-16-0-0": {
+      "url": "https://bankofbaroda.bank.in/tenders",
+      "observed": "2026-12-10",
+      "evidence_url": "https://bankofbaroda.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-11-17-0-0": {
+      "url": "https://www.canarabank.bank.in/web/guest/tenders",
+      "observed": "2026-12-10",
+      "evidence_url": "https://canarabank.com",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-11-17-0-2": {
+      "url": "https://indianbank.bank.in/en/tender",
+      "observed": "2026-12-10",
+      "evidence_url": "https://indianbank.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-11-20-0-1": {
+      "url": "https://www.nabard.org/Hindi/Tenders.aspx?cid=501&id=24",
+      "observed": "2026-12-10",
+      "evidence_url": "https://nabard.org",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-11-20-0-2": {
+      "url": "https://www.sidbi.in/en/tenders",
+      "observed": "2026-12-10",
+      "evidence_url": "https://sidbi.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-11-21-0-0": {
+      "url": "https://licindia.in/web/guest/tender-award",
+      "observed": "2026-12-10",
+      "evidence_url": "https://licindia.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-11-21-0-1": {
+      "url": "https://nationalinsurance.nic.co.in/tenders",
+      "observed": "2026-12-10",
+      "evidence_url": "https://nationalinsurance.nic.co.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-11-22-0-1": {
+      "url": "https://orientalinsurance.org.in/tenders",
+      "observed": "2026-12-10",
+      "evidence_url": "https://orientalinsurance.org.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-11-22-0-2": {
+      "url": "https://uiic.co.in/web/tenders-rfp",
+      "observed": "2026-12-10",
+      "evidence_url": "https://uiic.co.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-12-1-0-0": {
+      "url": "https://www.iimcal.ac.in/tenders",
+      "observed": "2026-12-10",
+      "evidence_url": "https://iimcal.ac.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-12-2-0-0": {
+      "url": "https://nitdgp.ac.in/p/tenders",
+      "observed": "2026-12-10",
+      "evidence_url": "https://nitdgp.ac.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-12-5-0-0": {
+      "url": "https://www.isical.ac.in/isical_web/public/tenders.php",
+      "observed": "2026-12-10",
+      "evidence_url": "https://isical.ac.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-12-7-0-0": {
+      "url": "https://www.saha.ac.in/web/tenders",
+      "observed": "2026-12-10",
+      "evidence_url": "https://saha.ac.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-12-9-0-0": {
+      "url": "https://iacs.res.in/Tenders",
+      "observed": "2026-12-10",
+      "evidence_url": "https://iacs.res.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-12-10-0-0": {
+      "url": "https://www.cgcri.res.in/announcements/procurement/tenders/",
+      "observed": "2026-12-10",
+      "evidence_url": "https://cgcri.res.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-12-10-0-1": {
+      "url": "https://cmeri.res.in/active-tender",
+      "observed": "2026-12-10",
+      "evidence_url": "https://cmeri.res.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-12-11-0-0": {
+      "url": "https://cifri.res.in/tender.html",
+      "observed": "2026-12-10",
+      "evidence_url": "https://cifri.res.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-12-12-0-0": {
+      "url": "https://www.nibmg.ac.in/p/tenders.html",
+      "observed": "2026-12-10",
+      "evidence_url": "https://nibmg.ac.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-12-14-0-0": {
+      "url": "https://nild.nic.in/tender/",
+      "observed": "2026-12-10",
+      "evidence_url": "https://nild.nic.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-12-15-0-0": {
+      "url": "https://nift.ac.in/tenders",
+      "observed": "2026-12-10",
+      "evidence_url": "https://nift.ac.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-12-17-0-1": {
+      "url": "https://zsi.gov.in/officecorner/tenders",
+      "observed": "2026-12-10",
+      "evidence_url": "https://zsi.gov.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-12-19-0-0": {
+      "url": "https://indianmuseumkolkata.org/tender/",
+      "observed": "2026-12-10",
+      "evidence_url": "https://indianmuseumkolkata.org",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-12-20-0-0": {
+      "url": "https://victoriamemorial-cal.org/tender/",
+      "observed": "2026-12-10",
+      "evidence_url": "https://victoriamemorial-cal.org",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-12-21-0-0": {
+      "url": "https://ncsm.gov.in/hi/notice/tenders",
+      "observed": "2026-12-10",
+      "evidence_url": "https://ncsm.gov.in",
+      "basis": "Published procurement link recorded by the source access audit; extraction acceptance remains separate"
+    },
+    "scope-1-11-0-0": {
+      "url": "https://kolkatacollectorate.wb.gov.in/notices/",
+      "observed": "2026-12-10",
+      "evidence_url": "https://kolkatacollectorate.wb.gov.in/notices/",
+      "basis": "Official Collectorate page fetched by the collector; four procurement PDFs discovered; listing dates not supplied"
+    },
+    "scope-4-8-0-0": {
+      "url": "https://udma.wb.gov.in/public/tender",
+      "observed": "2026-12-10",
+      "evidence_url": "https://udma.wb.gov.in/public/tender",
+      "basis": "Official public tender listing; runtime reachability must still pass the normal client policy",
+      "max_listing_bytes": 8000000
+    }
+  }
+}

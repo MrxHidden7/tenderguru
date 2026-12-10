@@ -2,6 +2,7 @@
   "checked": "2026-12-10",
   "note": "Corrections found by a live check of every URL in the supplied West Bengal source directory. They are applied when the registry is built; the directory itself (source_requirements.json) is kept exactly as supplied.",
   "moved": {
+    "https://kolkata.gov.in": {"url": "https://kolkatacollectorate.wb.gov.in", "evidence": "Official Kolkata Collectorate notices page verified 2026-12-10; the original district URL no longer resolves"},
     "https://hooghly.nic.in": {"url": "https://hooghly.gov.in", "evidence": "the same S3WaaS district site is served on both hosts; the district connector reads hooghly.gov.in"},
     "https://morth.nic.in": {"url": "https://morth.gov.in", "evidence": "morth.nic.in redirects to morth.gov.in"},
     "https://bsf.gov.in": {"url": "https://bsf.mha.gov.in", "evidence": "bsf.gov.in redirects to bsf.mha.gov.in"},
