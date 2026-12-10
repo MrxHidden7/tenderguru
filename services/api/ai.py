@@ -342,9 +342,9 @@ class _NoRedirect(HTTPRedirectHandler):
 
 
 def check_document_url(url):
-    from .source_fetch import document_hosts
+    from .source_fetch import document_hosts, document_extension, allowed_url
     parts = urlsplit(url or '')
-    if parts.scheme != 'https' or parts.netloc not in document_hosts() or not parts.path.lower().endswith('.pdf'):
+    if not allowed_url(url, document_hosts()) or document_extension(url) != '.pdf':
         raise DocumentError('This source is not supported for document analysis.')
 
 

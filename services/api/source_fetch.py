@@ -15,7 +15,7 @@ import re
 import socket
 import time
 from urllib.error import HTTPError, URLError
-from urllib.parse import urldefrag, urljoin, urlsplit
+from urllib.parse import parse_qsl, urldefrag, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, HTTPCookieProcessor, HTTPSHandler, Request, build_opener, getproxies
 from urllib.robotparser import RobotFileParser
 
@@ -35,9 +35,9 @@ DOC_HOSTS = {'cdn.s3waas.gov.in', 'cdnbbsr.s3waas.gov.in'}
 DATE = re.compile(r'\b(?:\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|\d{1,2}\s+[A-Za-z]+\s+\d{4})\b')
 HEADERS = {
     'title': {'title', 'tender title', 'name of work', 'description', 'subject', 'tender description'},
-    'opens': {'start date', 'publish date', 'published date', 'publication date', 'issue date', 'upload date', 'date of publication'},
-    'closes': {'end date', 'closing date', 'last date', 'bid submission end date', 'submission deadline', 'last date of submission'},
-    'reference': {'tender no', 'tender number', 'reference', 'reference no', 'nit no', 'tender id'},
+    'opens': {'start date', 'publish date', 'published date', 'publication date', 'issue date', 'upload date', 'date of publication', 'tender start date', 'tender publish date'},
+    'closes': {'end date', 'closing date', 'last date', 'bid submission end date', 'submission deadline', 'last date of submission', 'tender end date'},
+    'reference': {'tender no', 'tender number', 'reference', 'reference no', 'nit no', 'tender id', 'tender ref no', 'nit number'},
 }
 
 
@@ -45,6 +45,8 @@ HEADERS = {
 def document_hosts():
     hosts = set(DOC_HOSTS)
     for source in registry.SOURCES:
+        if source.get('access_state') or source.get('connector_status') == 'disabled':
+            continue
         if source.get('source_group') in ('Local government directories', 'Supporting and discovery references'):
             continue
         for seed in seeds(source):
@@ -88,13 +90,14 @@ def structured_rows(content, current, source):
             if not (PROCUREMENT.search(title) or any('tender' in label for label in labels)
                     or PAGE_LINK.search(urlsplit(current).path)):
                 continue
-            opens = parse_date(cells[columns['opens']].text_content())
-            closes = parse_date(cells[columns['closes']].text_content())
+            start_text, end_text = (cells[columns[key]].text_content() for key in ('opens', 'closes'))
+            opens = parse_date(start_text) if len(DATE.findall(start_text)) == 1 else None
+            closes = parse_date(end_text) if len(DATE.findall(end_text)) == 1 else None
             districts = registry.find_districts(tr.text_content())
-            fixed = registry.resolve_district(source.get('scope_district') or '')
+            fixed = registry.resolve_district(source.get('scope_district') or source.get('district') or '')
             district = fixed or (districts[0] if len(districts) == 1 else None)
             documents = list(dict.fromkeys(urldefrag(urljoin(current, href))[0] for href in tr.xpath('.//a/@href')))
-            documents = [url for url in documents if allowed_url(url, hosts) and urlsplit(url).path.lower().endswith('.pdf')]
+            documents = [url for url in documents if allowed_url(url, hosts) and document_extension(url) == '.pdf']
             if not (opens and closes and opens <= closes and district and documents):
                 continue
             reference = (' '.join(cells[columns['reference']].text_content().split())
@@ -181,7 +184,10 @@ class Redirects(HTTPRedirectHandler):
 
 
 class Client:
-    def __init__(self, seed):
+    def __init__(self, seed, *, max_bytes=MAX_BYTES):
+        if not 1 <= max_bytes <= 8_000_000:
+            raise ValueError('Listing limit must be between 1 byte and 8 MB')
+        self.max_bytes = max_bytes
         host = urlsplit(seed).hostname
         self.hosts = {host, host.removeprefix('www.'), 'www.' + host.removeprefix('www.')}
         self.cookies = CookieJar()
@@ -227,8 +233,8 @@ class Client:
         self.throttle()
         try:
             with self.open(url) as response:
-                data = response.read(MAX_BYTES + 1)
-                if len(data) > MAX_BYTES:
+                data = response.read(self.max_bytes + 1)
+                if len(data) > self.max_bytes:
                     raise AccessError('response_too_large', 'Response exceeds the listing size limit')
                 if requires_human_verification(data, response.headers):
                     raise AccessError('human_verification', BLOCKED_MESSAGE)
@@ -266,6 +272,54 @@ class Client:
         return self.raw(url)
 
 
+DOCUMENT_EXTENSIONS = {'.pdf', '.zip', '.xls', '.xlsx', '.doc', '.docx'}
+PAGING_KEYS = {'page', 'paged', 'p', 'start', 'offset', 'page_no', 'pageno'}
+
+
+def document_extension(url):
+    """Recognize published file URLs and the observed PHED get-pdf route.
+
+    File hints never replace content/signature validation by the downloader.
+    """
+    parts = urlsplit(url)
+    suffix = '.' + parts.path.rsplit('.', 1)[-1].lower() if '.' in parts.path.rsplit('/', 1)[-1] else ''
+    if suffix in DOCUMENT_EXTENSIONS:
+        return suffix
+    if re.search(r'/get-pdf/[^/]+/?$', parts.path, re.I):
+        return '.pdf'
+    for key, value in parse_qsl(parts.query):
+        if key.casefold() in {'file', 'filename', 'document', 'attachment'}:
+            match = re.search(r'\.(pdf|zip|docx?|xlsx?)$', value, re.I)
+            if match:
+                return '.' + match[1].lower()
+    return None
+
+
+def is_pagination(anchor, current, target):
+    """An explicit next/page control may advance within the same listing."""
+    before, after = urlsplit(current), urlsplit(target)
+    if before.scheme != after.scheme or before.netloc != after.netloc:
+        return False
+    def path(value): return re.sub(r'/page/\d+/?$', '/', value).rstrip('/')
+    if path(before.path) != path(after.path):
+        return False
+    def filters(value): return sorted((key, val) for key, val in parse_qsl(value) if key.casefold() not in PAGING_KEYS)
+    if filters(before.query) != filters(after.query):
+        return False
+    label = ' '.join(anchor.text_content().split()).casefold()
+    explicit = ('next' in anchor.get('rel', '').casefold().split() or
+                anchor.get('aria-label', '').casefold() in {'next', 'next page'} or
+                label in {'next', 'next page', 'next »', 'next →', '»', '›'})
+    numeric = label.isdecimal() and (after.path != before.path or any(key.casefold() in PAGING_KEYS for key, _ in parse_qsl(after.query)))
+    return explicit or numeric
+
+
+def pagination_urls(content, current):
+    tree = html.fromstring(content)
+    return {urldefrag(urljoin(current, anchor.get('href')))[0] for anchor in tree.xpath('//a[@href]')
+            if is_pagination(anchor, current, urldefrag(urljoin(current, anchor.get('href')))[0])}
+
+
 def links_and_documents(content, current, source):
     """Keep source evidence, following only published same-host procurement links."""
     try:
@@ -281,7 +335,7 @@ def links_and_documents(content, current, source):
             continue
         label = ' '.join(anchor.text_content().split())
         parts = urlsplit(target)
-        if parts.path.lower().endswith(('.pdf', '.zip', '.xls', '.xlsx', '.doc', '.docx')):
+        if document_extension(target):
             if not allowed_url(target, hosts | DOC_HOSTS):
                 continue
             context = anchor
@@ -294,7 +348,7 @@ def links_and_documents(content, current, source):
             text = ' '.join(context.text_content().split())[:4000]
             if PROCUREMENT.search(text):
                 documents.append({'url': target, 'title': (label if len(label) > 15 else text)[:500], 'evidence': text})
-        elif allowed_url(target, hosts) and PAGE_LINK.search(label + ' ' + parts.path + ' ' + parts.query):
+        elif allowed_url(target, hosts) and (is_pagination(anchor, current, target) or PAGE_LINK.search(label + ' ' + parts.path + ' ' + parts.query)):
             if not any(key in target.lower() for key in ('logout', 'delete', 'javascript:')):
                 pages.append(target)
     return list(dict.fromkeys(pages))[:MAX_LINKS], list({doc['url']: doc for doc in documents}.values())
@@ -328,16 +382,18 @@ def collect(source, *, probe=False, max_pages=MAX_PAGES, client=None, time_budge
         state, detail = 'discovery_only', 'Supporting directory or record; no tender listing confirmed'
         if not probe:
             return save_status(source_id, checked, state, detail, 0, 0, 0)
-    client = client or Client(initial[0])
+    if client is None:
+        client = Client(initial[0], max_bytes=source['max_listing_bytes']) if source.get('max_listing_bytes') else Client(initial[0])
     with catalog.connect() as db:
         db.executemany('INSERT OR IGNORE INTO collection_frontier(source_id,url,depth) VALUES (?,?,0)',
                        [(source_id, url) for url in initial])
         cutoff = (datetime.now(timezone.utc) - timedelta(minutes=60)).isoformat(timespec='seconds')
         queue = db.execute('SELECT url,depth FROM collection_frontier WHERE source_id=? AND '
-                           '(checked_at IS NULL OR checked_at<=?) ORDER BY checked_at IS NOT NULL,depth,url LIMIT ?',
+                           '(checked_at IS NULL OR checked_at<=?) ORDER BY checked_at IS NOT NULL,checked_at,depth,url LIMIT ?',
                            (source_id, cutoff, max_pages)).fetchall()
     if not queue:
         return status_for(source_id)
+    queued = {url for url, _ in queue}
     seen = set()
     failures = []
     deadline = time.monotonic() + time_budget if time_budget else None
@@ -359,8 +415,9 @@ def collect(source, *, probe=False, max_pages=MAX_PAGES, client=None, time_budge
                 state, detail = 'reachable', 'Access check only; not a validated tender integration'
                 break
             next_pages, documents = links_and_documents(content, final_url, source)
+            pagination = pagination_urls(content, final_url)
             rows = []
-            district = registry.resolve_district(source.get('scope_district') or '')
+            district = registry.resolve_district(source.get('scope_district') or source.get('district') or '')
             if district:
                 try:
                     rows = parse(content, catalog.today(), district=district, source=final_url)
@@ -390,7 +447,7 @@ def collect(source, *, probe=False, max_pages=MAX_PAGES, client=None, time_budge
                     key = hashlib.sha256((source_id + '\n' + doc['url']).encode()).hexdigest()
                     db.execute('INSERT INTO collection_intake VALUES (?,?,?,?,?,?,?,?,?) '
                                'ON CONFLICT(id) DO UPDATE SET title=excluded.title,evidence=excluded.evidence,'
-                               'last_seen=excluded.last_seen,state=excluded.state',
+                               "last_seen=excluded.last_seen,state=CASE WHEN collection_intake.state='imported' THEN 'imported' ELSE excluded.state END",
                                (key, source_id, doc['url'], final_url, doc['title'], doc['evidence'], checked, checked,
                                 'imported' if doc['url'] in imported_urls else 'extraction_required'))
                 for document in imported_urls:
@@ -398,16 +455,27 @@ def collect(source, *, probe=False, max_pages=MAX_PAGES, client=None, time_budge
                 candidates += len(documents)
                 db.execute('UPDATE collection_frontier SET checked_at=? WHERE source_id=? AND url=?',
                            (checked, source_id, url))
-                if not probe and depth < 3:
-                    # Keep the frontier bounded even if a portal publishes huge dynamic navigation.
+                if not probe:
+                    # Pagination stays at the listing's depth. Navigation to a
+                    # different section is still bounded to three levels.
                     total = db.execute('SELECT COUNT(*) FROM collection_frontier WHERE source_id=?', (source_id,)).fetchone()[0]
-                    for next_url in next_pages[:max(0, 500 - total)]:
-                        db.execute('INSERT OR IGNORE INTO collection_frontier(source_id,url,depth) VALUES (?,?,?)',
-                                   (source_id, next_url, depth + 1))
-                        if next_url not in seen:
-                            queue.append((next_url, depth + 1))
-                elif next_pages:
-                    failures.append(('discovery_limit', 'Discovery depth limit reached; dedicated pagination needs validation'))
+                    for next_url in next_pages:
+                        next_depth = depth if next_url in pagination else depth + 1
+                        if next_depth > 3:
+                            failures.append(('discovery_limit', 'Section depth limit reached; pagination continues within its listing'))
+                            continue
+                        previous = db.execute('SELECT checked_at FROM collection_frontier WHERE source_id=? AND url=?',
+                                              (source_id, next_url)).fetchone()
+                        if previous is None:
+                            if total >= 500:
+                                failures.append(('discovery_limit', 'Source frontier limit reached; remaining links need connector review'))
+                                continue
+                            db.execute('INSERT OR IGNORE INTO collection_frontier(source_id,url,depth) VALUES (?,?,?)',
+                                       (source_id, next_url, next_depth))
+                            total += 1
+                        if next_url not in seen and next_url not in queued and (previous is None or previous[0] is None or previous[0] <= cutoff):
+                            queue.append((next_url, next_depth))
+                            queued.add(next_url)
             state = 'collecting' if imported else 'extraction_required' if candidates else 'connector_required'
             detail = ('Collected notices with published dates and district evidence' if imported else
                       'Documents saved in intake; metadata extraction is required' if candidates else
@@ -426,7 +494,8 @@ def collect(source, *, probe=False, max_pages=MAX_PAGES, client=None, time_budge
 
 def save_status(source_id, checked, state, detail, pages, imported, candidates):
     with catalog.connect() as db:
-        pending = db.execute('SELECT COUNT(*) FROM collection_frontier WHERE source_id=? AND checked_at IS NULL', (source_id,)).fetchone()[0]
+        cutoff = (datetime.fromisoformat(checked) - timedelta(minutes=60)).isoformat(timespec='seconds')
+        pending = db.execute('SELECT COUNT(*) FROM collection_frontier WHERE source_id=? AND (checked_at IS NULL OR checked_at<=?)', (source_id, cutoff)).fetchone()[0]
         if pending and state in ('collecting', 'extraction_required', 'connector_required'):
             state = 'partial'
             detail += '; remaining discovered pages will resume next pass'
@@ -460,7 +529,8 @@ def run(sources=None, *, probe=False, max_pages=MAX_PAGES):
 
     def group(items):
         results = []
-        client = Client(seeds(items[0])[0]) if seeds(items[0]) else None
+        limit = max(item.get('max_listing_bytes', MAX_BYTES) for item in items)
+        client = (Client(seeds(items[0])[0], max_bytes=limit) if limit != MAX_BYTES else Client(seeds(items[0])[0])) if seeds(items[0]) else None
         for source in items:
             result = collect(source, probe=probe, max_pages=max_pages, client=client)
             print(json.dumps(result), flush=True)

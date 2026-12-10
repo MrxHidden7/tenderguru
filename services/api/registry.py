@@ -23,6 +23,18 @@ from .source_scope import expand, report
 
 SOURCES, SOURCE_REQUIREMENTS, ADDITIONAL_SOURCE_REQUIREMENTS = expand(
     _load('source_requirements.json'), _load('source_registry.json'), _load('source_corrections.json'))
+SOURCE_ROUTES = _load('source_routes.json')['routes']
+for _source in SOURCES:
+    _route = SOURCE_ROUTES.get(_source['id'])
+    if _route and not _source.get('access_state'):
+        from urllib.parse import urlsplit as _urlsplit
+        _current = _source.get('base_url') or _source.get('tender_listing_url')
+        if (_current and _urlsplit(_route['url']).scheme == 'https'
+                and _urlsplit(_route['url']).hostname.removeprefix('www.') == _urlsplit(_current).hostname.removeprefix('www.')):
+            _source['tender_listing_url'] = _route['url']
+            _source['publication_route'] = _route
+            if _route.get('max_listing_bytes'):
+                _source['max_listing_bytes'] = _route['max_listing_bytes']
 SOURCE_CHECKS = _load('source_check.json')
 DEPARTMENT_NAMES = _load('departments.json')
 

@@ -30,7 +30,7 @@ def guard(content, url, client):
     client.validate(url)
     if requires_human_verification(content, {}):
         raise source_fetch.AccessError('human_verification', 'Administrator verification is required; browser extraction paused')
-    if len(content) > source_fetch.MAX_BYTES:
+    if len(content) > getattr(client, 'max_bytes', source_fetch.MAX_BYTES):
         raise ValueError('Rendered page exceeds size limit')
 
 
@@ -41,7 +41,7 @@ def capture(source_id, url, mode, profile, *, session_root=None):
     seed = source_fetch.seeds(source)
     if not seed:
         raise ValueError('Source has no verified or candidate URL')
-    client = source_fetch.Client(seed[0])
+    client = source_fetch.Client(seed[0], max_bytes=source.get('max_listing_bytes', source_fetch.MAX_BYTES))
     client.validate(url)
     client.check_policy(url)
     root = Path(session_root or os.environ.get('TENDERGURU_BROWSER_SESSIONS', '/data/browser-sessions'))
@@ -157,7 +157,7 @@ def isolated_capture(source_id, url, profile):
 
 class HybridClient(source_fetch.Client):
     def __init__(self, source, profile):
-        super().__init__(source_fetch.seeds(source)[0])
+        super().__init__(source_fetch.seeds(source)[0], max_bytes=source.get('max_listing_bytes', source_fetch.MAX_BYTES))
         self.source_id, self.profile = source['id'], profile
 
     def get(self, url):

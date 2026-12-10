@@ -161,4 +161,4 @@ def overview():
             'verifications': [dict(zip(('source_id','state','reason','requested'), row)) for row in verify],
             'circuits': [dict(zip(('source_id','failures','next_allowed','last_success','detail'), row)) for row in circuits],
             'snapshots': snapshots, 'schedules_seconds': INTERVALS, 'connectors': defaults | connectors,
-            'storage': 'SQLite single-host catalogue; PostgreSQL migration is not implemented'}
+            'storage': 'PostgreSQL catalogue' if catalog.database.postgres_enabled() else 'SQLite single-host catalogue (PostgreSQL is available through configuration)'}

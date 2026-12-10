@@ -38,10 +38,11 @@ def fetch(url):
     hosts = source_fetch.document_hosts()
     if not source_fetch.allowed_url(url, hosts):
         raise ValueError('Document URL is outside registered public hosts')
-    ext = Path(urlsplit(url).path).suffix.lower()
+    ext = source_fetch.document_extension(url)
     if ext not in EXTENSIONS:
         raise ValueError('Unsupported document extension')
     initial_host = urlsplit(url).hostname
+    redirect_hosts = {initial_host, initial_host.removeprefix('www.'), 'www.' + initial_host.removeprefix('www.')} | source_fetch.DOC_HOSTS
     with catalog.connect() as db:
         cache = db.execute('SELECT etag,modified FROM document_http WHERE url=?', (url,)).fetchone()
     request_headers = {'User-Agent': source_fetch.AGENT}
@@ -56,7 +57,7 @@ def fetch(url):
                     return None, ext, {}
                 if response.is_redirect:
                     target = urljoin(url, response.headers.get('location', ''))
-                    if not source_fetch.allowed_url(target, {initial_host} | source_fetch.DOC_HOSTS):
+                    if not source_fetch.allowed_url(target, redirect_hosts):
                         raise ValueError('Document redirect needs source validation')
                     url = target
                     continue
@@ -185,7 +186,7 @@ def store(url, data, extension, *, s3=None):
         if extension == '.pdf' and any(page.strip() for page in pages):
             db.execute('INSERT OR REPLACE INTO document_text VALUES (?,?,?,?)', (url, digest, json.dumps(pages), checked))
         db.execute('DELETE FROM document_failures WHERE url=?', (url,))
-    metadata = {'state': 'not_pdf'}
+    metadata = {'state': 'text_required' if extension == '.pdf' else 'not_pdf'}
     if extension == '.pdf' and any(page.strip() for page in pages):
         from .pdf_metadata import import_notice
         metadata = import_notice(url, pages)
