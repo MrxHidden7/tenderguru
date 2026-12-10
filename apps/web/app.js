@@ -573,6 +573,9 @@ function tenderDetail(tender) {
   for (const url of [...new Set(tender.source_links || [])]) {
     if (url !== tender.source) sources.append(link('Additional official source', url));
   }
+  api('/tenders/' + encodeURIComponent(tender.id) + '/stored-documents').then(documents => {
+    for (const document of documents) sources.append(link('Download saved official document', '/api/stored-documents/' + document.id));
+  }).catch(() => {});
   article.append(section('Source', sources, node('p', 'Snapshot checked ' + dateText(tender.checked) + '. Confirm submission times and changes in the official notice.', 'meta')));
   return article;
 }
@@ -1713,6 +1716,24 @@ function teamSharePanel(tender) {
 async function loadAdminOps() {
   const collection = await api('/admin/source-collection');
   const names = Object.fromEntries((await api('/sources')).sources.map(source => [source.id, source.name]));
+  const runtime = await api('/admin/extraction-engine');
+  const heartbeat = runtime.snapshots.worker?.checked;
+  el('engine-note').textContent = (heartbeat ? 'Last worker activity ' + new Date(heartbeat * 1000).toLocaleString('en-IN') : 'No worker activity recorded. Start the background services to process jobs.') +
+    ' · ' + (runtime.counts.queued || 0) + ' queued · ' + (runtime.counts.running || 0) + ' running · ' + (runtime.counts.failed || 0) + ' failed.';
+  el('engine-jobs').replaceChildren(...runtime.jobs.map(job => node('li', job.kind + ' · ' + (names[job.source_id] || job.source_id || 'scheduled maintenance') + ' · ' + job.state + ' · ' + job.attempts + ' attempts · ' + job.detail)));
+  el('engine-verifications').replaceChildren(...runtime.verifications.map(item => opsItem((names[item.source_id] || item.source_id) + ' · ' + item.state + ' · ' + item.reason,
+    button('Retry after authorized verification', attempt(async () => { await sendJSON('/admin/extraction-engine/' + encodeURIComponent(item.source_id) + '/retry', 'POST'); await loadAdminOps(); announce('Retry queued. A remaining gate will be reported again.'); })))));
+  el('engine-connectors').replaceChildren(...Object.entries(names).map(([id, name]) => {
+    const choice = node('select');
+    for (const mode of ['http', 'auto', 'playwright', 'seleniumbase']) choice.append(new Option(mode, mode));
+    choice.value = runtime.connectors[id]?.mode || 'auto';
+    choice.setAttribute('aria-label', name + ' extraction mode');
+    return opsItem(name, choice, button('Save extraction mode', attempt(async () => {
+      await sendJSON('/admin/extraction-engine/' + encodeURIComponent(id) + '/connector', 'PUT', {mode: choice.value, actions: runtime.connectors[id]?.actions || []}); await loadAdminOps(); announce('Extraction mode saved.');
+    })), button('Queue synchronization', attempt(async () => {
+      await sendJSON('/admin/extraction-engine/' + encodeURIComponent(id) + '/retry', 'POST'); await loadAdminOps(); announce('Source check queued.');
+    })));
+  }));
   el('source-collection-note').textContent = collection.sources.length + ' source checks recorded · ' +
     (collection.intake.extraction_required || 0) + ' documents need metadata extraction.';
   el('source-collection-results').replaceChildren(...collection.sources.map(source =>
@@ -1724,6 +1745,7 @@ async function loadAdminOps() {
     el('source-intake-results').append(...intake.records.map(item => {
       const row = node('li', (names[item.source_id] || item.source_id) + ' · ');
       row.append(link(item.title, item.document_url), document.createTextNode(' · needs extraction'));
+      if (item.stored_document_id) row.append(document.createTextNode(' · '), link('Download stored document', '/api/stored-documents/' + item.stored_document_id));
       return row;
     }));
     el('source-intake-more').hidden = intake.next_offset === null;
