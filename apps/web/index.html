@@ -21,6 +21,7 @@
 <form id="filters" role="search">
 <div class="search-row"><label class="search"><span class="visually-hidden">Search tenders</span><input id="q" name="q" type="search" placeholder="Search authority, work or reference" maxlength="150"></label><button type="submit" class="primary">Search</button></div>
 <div class="quick" role="group" aria-label="Quick filters">
+<button type="button" class="chip-toggle" data-field="status" data-value="Live corrigenda" aria-pressed="false">Live corrigenda</button>
 <button type="button" class="chip-toggle" data-field="status" data-value="Open" aria-pressed="false">Open now</button>
 <button type="button" class="chip-toggle" data-field="closing_within" data-value="7" aria-pressed="false">Closing in 7 days</button>
 <button type="button" class="chip-toggle" data-field="published_within" data-value="6" aria-pressed="false">New this week</button>
@@ -32,7 +33,7 @@
 <label>District<select id="district" name="district"><option value="">All districts</option></select></label>
 <label>Department<select id="department" name="department"><option value="">All departments</option></select></label>
 <label>Work type<select id="category" name="category"><option value="">All work types</option></select></label>
-<label>Status<select name="status"><option value="">Any status</option><option>Open</option><option>Upcoming</option><option>Closed</option><option>Corrigendum</option><option>Cancellation notice</option><option>Award notice</option></select></label>
+<label>Status<select name="status"><option selected>Active tenders</option><option value="">All notices and archive</option><option>Live corrigenda</option><option>Open</option><option>Upcoming</option><option>Closed</option><option>Corrigendum</option><option>Cancellation notice</option><option>Award notice</option></select></label>
 <label>Sort by<select name="sort"><option value="closing">Closing soonest</option><option value="latest">Newest first</option><option value="relevance">Best match for my search</option></select></label>
 </div>
 <details class="advanced"><summary>Budget and deadline filters</summary><div class="directory-filters">
@@ -146,6 +147,11 @@
 <h3>Award notices</h3><div id="award-notices" class="stack">
 <p id="award-notices-summary" role="status"></p>
 <ul id="award-notices-list"></ul></div>
+<h3>Full source coverage</h3><p id="source-coverage-note" role="status"></p>
+<details><summary>Source requirements and integration gaps</summary><ul id="source-coverage-gaps"></ul></details>
+<p id="source-collection-note" role="status"></p>
+<details><summary>Website access and collection results</summary><ul id="source-collection-results"></ul></details>
+<details><summary>Documents awaiting metadata extraction</summary><ul id="source-intake-results"></ul><button id="source-intake-more" type="button" hidden>Load more documents</button></details>
 <h3>District sources</h3><p id="source-jobs-note" role="status"></p><ul id="source-jobs"></ul>
 <h3>Users</h3><ul id="admin-users"></ul>
 <h3>Hidden tenders</h3><form id="hide-form" class="stack"><label>Tender ID<input name="id" required maxlength="80"></label><label>Reason<input name="reason" required minlength="3" maxlength="300"></label><button>Hide tender</button></form><ul id="hidden-tenders"></ul>
