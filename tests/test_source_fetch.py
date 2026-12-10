@@ -2,6 +2,7 @@ import json
 import os
 import tempfile
 import unittest
+from datetime import date
 from unittest import mock
 
 from services.api import catalog, registry, source_fetch as fetch
@@ -13,6 +14,18 @@ SOURCE = {'id': 'example', 'name': 'Example authority', 'base_url': 'https://exa
 TABLE = '''<table><tr><th>Tender title</th><th>Publish date</th><th>Closing date</th><th>File</th></tr>
 <tr><td>Tender for Bankura road repairs</td><td>10/12/2026</td><td>24/12/2026</td>
 <td><a href="/files/notice.pdf">Download tender</a></td></tr></table>'''
+
+# Rows as department sites print them: the notice's details sit in the same list item as its PDF link.
+LISTING = '''<ul>
+<li>NIT No.: - KAO/CIVIL/26-27/09 Dated:11/12/2026 Details: Concrete pathway at Howrah 220 KV Sub-station
+ <a href="/uploads/nit09.pdf">Click here for more details</a> Starting Date &amp; Time: 11.12.2026 at 06.00 pm.
+ Closing Date &amp; Time: 07.01.2027 at 3 pm</li>
+<li>NIT No. 04 Dated:17.11.2026 Details: Reactor foundation at Durgapur sub-station <a href="/uploads/nit04.pdf">Click here</a>
+ Closing Date &amp; Time: 04.12.2026</li>
+<li>27.07.2026 Notice Inviting Tender for supply of fasteners <a href="/uploads/old.pdf">VIEW</a></li>
+<li>07.12.2026 Notice Inviting Tender for a Khadi mela <a href="/uploads/mela.pdf">VIEW</a></li>
+</ul>'''
+TODAY = date(2026, 12, 10)
 
 
 class Client:
@@ -67,6 +80,55 @@ class CollectionTests(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual(set(json.loads(rows[0][0])['source_links']),
                          {'https://example.gov.in', 'https://example.gov.in/tenders'})
+
+    def intake(self):
+        with catalog.connect() as db:
+            return dict(db.execute('SELECT document_url,state FROM collection_intake'))
+
+    def test_row_text_publishes_a_complete_notice_and_sets_closed_ones_aside(self):
+        with mock.patch.object(catalog, 'today', return_value=TODAY):
+            result = fetch.collect(SOURCE, client=Client({'https://example.gov.in': LISTING}))
+        self.assertEqual((result['state'], result['imported'], result['candidates']), ('collecting', 1, 4))
+        with catalog.connect() as db:
+            row = json.loads(db.execute("SELECT data FROM tenders WHERE id LIKE 'public-%'").fetchone()[0])
+        self.assertEqual((row['title'], row['reference'], row['opens'], row['closes'], row['district']),
+                         ('Concrete pathway at Howrah 220 KV Sub-station', 'KAO/CIVIL/26-27/09',
+                          '2026-12-11', '2027-01-07', 'Howrah'))
+        base = 'https://example.gov.in/uploads/'
+        self.assertEqual(self.intake(), {base + 'nit09.pdf': 'imported', base + 'nit04.pdf': 'expired',
+                                         base + 'old.pdf': 'expired', base + 'mela.pdf': 'extraction_required'})
+
+    def test_waiting_documents_say_what_their_text_lacks(self):
+        self.assertEqual(fetch.missing_details('07.12.2026 Notice Inviting Tender for a Khadi mela VIEW', SOURCE),
+                         ['closing date', 'district'])
+        self.assertEqual(fetch.missing_details('Tender for Bankura roads (Last Date:-18-12-2026)', SOURCE),
+                         ['publication date'])
+        fixed = SOURCE | {'scope_district': 'Nadia'}
+        self.assertEqual(fetch.missing_details('Dated 01.12.2026, last date 20.12.2026', fixed), [])
+
+    def test_a_date_after_the_closing_date_is_never_taken_as_the_publication_date(self):
+        document = {'url': 'https://example.gov.in/a.pdf', 'title': 'Download',
+                    'evidence': 'Tender for Bankura roads. Last date: 20.12.2026. Bid opening 22.12.2026'}
+        self.assertIsNone(fetch.evidence_row(document, SOURCE, 'https://example.gov.in', TODAY))
+        award = dict(document, evidence='Work order for Bankura roads dated 01.12.2026, last date 20.12.2026')
+        self.assertIsNone(fetch.evidence_row(award, SOURCE, 'https://example.gov.in', TODAY))
+
+    def test_review_sets_aside_notices_as_they_age_and_publishes_saved_complete_rows(self):
+        with mock.patch.object(catalog, 'today', return_value=TODAY):
+            fetch.collect(SOURCE, client=Client({'https://example.gov.in': LISTING}))
+        saved = 'Tender for Nadia water supply Dated 01.12.2026 Last date 20.12.2026'
+        with catalog.connect() as db:
+            db.execute('INSERT INTO collection_intake VALUES (?,?,?,?,?,?,?,?,?)',
+                       ('saved', 'saved-source', 'https://example.gov.in/saved.pdf', 'https://example.gov.in',
+                        'Download', saved, 'x', 'x', 'extraction_required'))
+        sources = [SOURCE | {'id': 'saved-source'}]
+        with mock.patch.object(registry, 'SOURCES', sources):
+            counts = fetch.review_intake(date(2026, 12, 12))
+        self.assertEqual(counts, {'imported': 1, 'expired': 0, 'extraction_required': 1})
+        self.assertEqual(self.intake()['https://example.gov.in/saved.pdf'], 'imported')
+        with mock.patch.object(registry, 'SOURCES', sources):
+            self.assertEqual(fetch.review_intake(date(2027, 4, 10))['expired'], 1)
+        self.assertEqual(self.intake()['https://example.gov.in/uploads/mela.pdf'], 'expired')
 
     def test_discovery_resumes_and_blocking_keeps_previous_records(self):
         first = TABLE + '<a href="/tenders/next">Next</a>'

@@ -335,4 +335,15 @@ Every URL in the supplied West Bengal source directory was checked live with the
 - **2 hijacked domains switched off**: hrbc.in (now a proxy site) and wbbpe.org (now a gambling site).
 - **District connectors: 21 of 23**, with South 24 Parganas, Dakshin Dinajpur and Kalimpong added. Kolkata has no working district site; Purba Bardhaman did not answer from the check network.
 - **Not bypassed**: the WB e-Tender portals and CPPP show tender lists only after a CAPTCHA. They need an authorised data feed. Sites whose robots.txt forbids automated reading (29) are respected.
-- "Working" means the page can be read. Outside the district connectors, tenders still go to intake for metadata extraction before they are published.
+- "Working" means the page can be read. Outside the district connectors, a notice is published only when the text beside its document link gives its dates and district; other current documents wait in intake.
+
+## Intake sorting (10 December)
+
+The admin count of 5,782 documents "needing metadata extraction" came from the first development pass. Most of those links were old notices on department archive pages (WB Forest Development Corporation, ADDA, WBSETCL and university sites), not current tenders.
+
+- The collector now reads the text printed beside each document link. It publishes a notice when that text gives a publication date, a labelled closing date and exactly one district.
+- A document whose labelled closing date has passed, or whose newest date is more than 120 days old, is set aside as expired. It is kept as evidence but no longer counted or listed.
+- Intake is re-sorted after every hourly pass, so existing waiting documents are sorted without fetching them again, and notices leave the list as they close.
+- The admin intake list shows only current documents, each with what its text lacks: publication date, closing date or district.
+- Sample of 3,051 documents from the eight largest sources: 19 published, 2,567 set aside, 465 still waiting. Those 465 state their closing date only inside the PDF, and many of those PDFs are scanned images.
+- The district is the one district named in the row. For bodies such as WBSETCL that is often the issuing area office, which may differ from the work site.

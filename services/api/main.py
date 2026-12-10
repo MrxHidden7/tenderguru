@@ -1426,11 +1426,16 @@ def admin_source_collection(request: Request):
 @app.get('/api/admin/source-intake')
 def admin_source_intake(request: Request, offset: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100)):
     operator(request)
+    from .source_fetch import missing_details
     with connect() as db:
-        cursor = db.execute('SELECT * FROM collection_intake WHERE state<>? ORDER BY last_seen DESC,id LIMIT ? OFFSET ?',
-                            ('imported', limit, offset))
+        # Only documents whose notice may still be open; closed and old notices are kept as evidence but not listed.
+        cursor = db.execute('SELECT * FROM collection_intake WHERE state=? ORDER BY last_seen DESC,id LIMIT ? OFFSET ?',
+                            ('extraction_required', limit, offset))
         records = [dict(zip([col[0] for col in cursor.description], row)) for row in cursor]
-        count = db.execute('SELECT COUNT(*) FROM collection_intake WHERE state<>?', ('imported',)).fetchone()[0]
+        count = db.execute('SELECT COUNT(*) FROM collection_intake WHERE state=?', ('extraction_required',)).fetchone()[0]
+    by_id = {source['id']: source for source in SOURCES}
+    for record in records:
+        record['missing'] = missing_details(record['evidence'], by_id.get(record['source_id']))
     return {'records': records, 'total': count, 'next_offset': offset + limit if offset + limit < count else None}
 
 
