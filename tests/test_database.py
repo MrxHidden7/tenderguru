@@ -28,3 +28,9 @@ class SQLTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {'TENDERGURU_DATABASE_URL': 'mysql://example'}):
             with self.assertRaises(ValueError):
                 database.postgres_enabled()
+
+    def test_cost_aggregation_remains_decimal_text(self):
+        self.assertEqual(database.translate("SELECT GROUP_CONCAT(cost_usd) FROM ai_ledger"), "SELECT STRING_AGG(cost_usd, \',\') FROM ai_ledger")
+
+    def test_nullable_document_identity_uses_null_safe_comparison(self):
+        self.assertIn("IS NOT DISTINCT FROM %s", database.translate("SELECT 1 FROM vault_docs WHERE tender_id IS ?"))
