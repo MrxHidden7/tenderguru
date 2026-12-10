@@ -31,7 +31,7 @@ sudo docker run -d --name tenderguru --restart unless-stopped -p 8000:8000 \
   --env-file /opt/tenderguru/service.env -v tenderguru-data:/data tenderguru:release
 ```
 
-To check sources on demand, run `sudo docker exec tenderguru python -m services.api.district_sources`. Source failures appear separately in the operator console. Existing records remain available after a failed source check.
+To run district connectors and registered-source discovery on demand, run `sudo docker exec tenderguru python -m services.api.all_sources`. Source failures, the discovery queue and documents awaiting extraction appear separately in the operator console. Existing records remain available after a failed source check. Website discovery does not replace dedicated connectors for protected portals or unsupported layouts.
 
 ## Data and updates
 
@@ -55,7 +55,7 @@ This template is a single-instance deployment. High availability, production mon
 curl -fsSL https://raw.githubusercontent.com/MrxHidden7/tenderguru/main/infrastructure/update-host.sh | ENABLE_SYNC=1 bash
 ```
 
-`ENABLE_SYNC=1` also installs and starts the 6-hourly district sync timer. The data volume is untouched. The CloudFormation stack is not changed by this script, so after an in-place update set the stack's `EnableDistrictSync` and artifact parameters to match what is running, or a replacement instance will start from the old release.
+`ENABLE_SYNC=1` also installs and starts the hourly district sync timer. The data volume is untouched. The CloudFormation stack is not changed by this script, so after an in-place update set the stack's `EnableDistrictSync` and artifact parameters to match what is running, or a replacement instance will start from the old release.
 
 The master key lives only in `/opt/tenderguru/service.env` on the host. Keep a copy with your backups: without it, Claude keys stored through the Admin page cannot be decrypted after the instance is replaced.
 
@@ -72,7 +72,7 @@ The nightly backup (`tenderguru-backup.timer`) keeps 14 copies on the instance's
 
 Each upload is checked against the local file size, and the script never uploads `TENDERGURU_MASTER_KEY`. Keep that key somewhere other than the backup bucket (a password manager): without it saved AI keys in a restored backup cannot be read, and with it next to the backups they would not be protected.
 
-**Monitoring.** `tenderguru-monitor.timer` runs every 5 minutes. Inside the container, `python -m services.api.monitor check` looks for: an unreadable or empty database, a district sync that has stopped (18 hours) or is failing everywhere, no local backup in 36 hours, an off-server copy that has stopped (only when a bucket is set), and a disk over 90% full. `/opt/tenderguru/monitor.sh` also alerts if the container itself is not answering.
+**Monitoring.** `tenderguru-monitor.timer` runs every 5 minutes. Inside the container, `python -m services.api.monitor check` looks for: an unreadable or empty database, a district sync that has stopped (3 hours) or is failing everywhere, no local backup in 36 hours, an off-server copy that has stopped (only when a bucket is set), and a disk over 90% full. `/opt/tenderguru/monitor.sh` also alerts if the container itself is not answering.
 
 Alerts need somewhere to go. Set either or both in `/opt/tenderguru/service.env` (then restart the container):
 - `TENDERGURU_ALERT_WEBHOOK=https://...` - a Slack, Discord or similar incoming-webhook URL (https only; sent as JSON with `text` and `content`);
