@@ -49,6 +49,7 @@ def enqueue(kind, source_id='', *, now=None, manual=False):
     bucket = uuid.uuid4().hex if manual else str(int(now // interval))
     key = hashlib.sha256(f'{kind}:{source_id}:{bucket}'.encode()).hexdigest()
     with catalog.connect() as db:
+        db.execute('BEGIN IMMEDIATE')
         # A manual retry never creates a second active job for this source.
         existing = db.execute("SELECT id FROM engine_jobs WHERE kind=? AND source_id=? AND state IN ('queued','running') LIMIT 1",
                               (kind, source_id)).fetchone()
@@ -112,6 +113,7 @@ def record_source(source_id, result, now=None):
     detail = result.get('detail', '')[:1000]
     interval = max(60, int(source(source_id).get('polling_minutes', 60)) * 60)
     with catalog.connect() as db:
+        db.execute('BEGIN IMMEDIATE')
         old = db.execute('SELECT failures,last_success FROM engine_circuits WHERE source_id=?', (source_id,)).fetchone()
         failures = 0 if good else (old[0] if old else 0) + 1
         next_allowed = now + interval if good else now + max(interval, min(21600, 300 * 2 ** min(failures - 1, 8)))

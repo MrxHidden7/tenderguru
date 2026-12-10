@@ -48,6 +48,12 @@ def counts(path):
 
 
 def create(keep=KEEP_DEFAULT, source=None, folder=None, now=None):
+    from . import database
+    if database.postgres_enabled():
+        if source is not None:
+            raise ValueError('Explicit SQLite backup sources cannot be combined with PostgreSQL mode')
+        from .postgres_backup import create as create_postgres
+        return create_postgres(keep, folder or backup_folder(), now)
     source = Path(source or database_path())
     folder = Path(folder or backup_folder())
     if not source.exists():
@@ -80,6 +86,9 @@ def prune(folder, keep):
 
 def restore(backup, destination=None):
     """Replace the database with a backup. The backup is verified first, and the current file is moved aside, not deleted."""
+    from . import database
+    if database.postgres_enabled():
+        raise ValueError('Restore PostgreSQL archives into an empty separate database with pg_restore; SQLite restore is disabled in PostgreSQL mode')
     backup, destination = Path(backup), Path(destination or database_path())
     scratch = destination.with_name(destination.name + '.restoring')
     if backup.suffix == '.gz':
