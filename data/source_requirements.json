@@ -1,0 +1,1099 @@
+{
+  "document": "TenderGuru_West_Bengal_Tender_Sources(1).docx",
+  "paragraphs": [
+    "West Bengal tender source directory",
+    "TenderGuru • Master integration specification • 10 December 2026",
+    "Purpose: discover, collect and maintain public procurement opportunities and historical awards across every district, department and local authority in West Bengal. Includes central government work located in the state.",
+    "Primary procurement portals",
+    "Verified priority: both WB portals and the state tender directory. The legacy portal announces migration orders dated 12 August and 2 November 2026; retain both portals for historical and remaining procurement. Other URLs in this document are seed entry points requiring endpoint and access validation. This is a coverage specification, not a claim that every source has been tested.",
+    "01 / All 23 districts",
+    "For each district, discover Tenders, Notices, Announcements, Documents and past tender archives. The common /notice_category/tenders/ path is a candidate, not a guaranteed endpoint.",
+    "02 / State departments",
+    "Register each department, directorate, circle, division, subdivision and engineering office. Where no independent URL is listed, resolve it from the official department directory and procurement organisation tree.",
+    "03 / Remaining state portfolios",
+    "Resolve each portfolio through https://wb.gov.in/government-departments.aspx and https://igod.gov.in/sg/WB/categories. Reconcile combined or renamed departments rather than treating every portfolio as an independent website.",
+    "Fisheries; Food Processing Industries and Horticulture; Fire and Emergency Services; Correctional Administration; North Bengal Development; Sundarban Affairs; Paschimanchal Unnayan Affairs",
+    "Power; Non-Conventional and Renewable Energy; Industry, Commerce and Enterprises; MSME and Textiles; Information Technology and Electronics; Information and Cultural Affairs; Environment",
+    "Cooperation; Consumer Affairs; Backward Classes Welfare; Tribal Development; Minorities Affairs and Madrasah Education; Women and Child Development and Social Welfare; Youth Services and Sports",
+    "Mass Education Extension and Library Services; Science and Technology and Biotechnology; Water Resources Investigation and Development; Self Help Group and Self Employment; Planning, Statistics and Programme Monitoring",
+    "Public Enterprises and Industrial Reconstruction; Personnel and Administrative Reforms; Parliamentary Affairs; Judicial; Law; e-Governance",
+    "Local government: mandatory exhaustive discovery",
+    "All applicable Zilla Parishads, Siliguri Mahakuma Parishad, Gorkhaland Territorial Administration, all SDO offices, BDO offices, Panchayat Samitis and Gram Panchayats. Import the current Local Government Directory hierarchy; do not hardcode a static count. Map each authority to its own publication endpoint or shared portal organisation ID.",
+    "04 / Municipal and urban sources",
+    "Additional development authorities: Sriniketan Santiniketan, Tarapith Rampurhat, Tarakeswar, Bakreswar, Gangasagar Bakkhali, Patharchapuri, Furfura Sharif, Jaigaon, Mukutmanipur, Midnapore Kharagpur; Municipal Engineering Directorate; State Urban Development Agency; State Rural Development Agency; Sundarban Development Board; North Bengal Development Council; Paschimanchal Unnayan Parshad. Resolve current status and sites through parent directories.",
+    "05 / Municipalities by district",
+    "Seed authority names; reconcile against the current LGD register, including newly created or merged bodies.",
+    "06 / Power, industry and state corporations",
+    "07 / Other state bodies and health sources",
+    "Additional state bodies: State Warehousing Corporation, Essential Commodities Supply Corporation, Agro Industries Corporation, State Seed Corporation, Fisheries Corporation, Livestock Development Corporation, BENMILK, BENFED, CONFED, State Cooperative Agriculture and Rural Development Bank, Manjusha, Tantuja, Highway Development Corporation, SC/ST/OBC Development and Finance Corporation, Women’s Development Undertaking, State Rural Livelihoods Mission, State Health and Family Welfare Samiti, State AIDS Prevention and Control Society, Greater Calcutta Gas Supply Corporation, Comprehensive Area Development Corporation, Waqf Board, Police Housing and Infrastructure Development Corporation, State Council of Science and Technology. Resolve via parent departments.",
+    "Medical institutions",
+    "Medical College Kolkata; IPGMER/SSKM; NRS; R.G. Kar; Calcutta National; Bankura Sammilani; Burdwan; North Bengal; Midnapore; Malda; Murshidabad; JNM Kalyani; Sagore Dutta; Diamond Harbour; Raiganj; Rampurhat; Deben Mahata Purulia; Cooch Behar; Barasat; Jhargram; Jalpaiguri; Tamralipto; Sarat Chandra Chattopadhyay; Prafulla Chandra Sen; Dr. B.C. Roy PG Institute; School of Tropical Medicine; Institute of Psychiatry; R. Ahmed Dental College.",
+    "Discover every CMOH, district health society, district and subdivisional hospital, rural hospital, BPHC, PHC, nursing and dental college, blood bank and ESI facility from current health directories.",
+    "08 / Universities and education",
+    "Also resolve WB University of Animal and Fishery Sciences, Harichand Guruchand, Biswa Bangla, Sadhu Ram Chand Murmu, Dakshin Dinajpur, Murshidabad, Mahatma Gandhi, Rani Rashmoni Green, Hindi, Darjeeling Hills and Kanyashree universities through the current higher education directory.",
+    "09 / Education boards, security and judiciary",
+    "Discover all government and aided colleges, schools, ITIs, polytechnics, libraries, Samagra Shiksha offices; all police commissionerates (Bidhannagar, Howrah, Barrackpore, Chandannagar, Asansol Durgapur, Siliguri), district police, fire stations, correctional facilities, judicial academy, legal services authority and State Election Commission.",
+    "10 / Central infrastructure and defence",
+    "11 / Central PSUs and financial institutions",
+    "12 / Central research and institutions",
+    "13 / Supplementary sources and awards",
+    "Scheme and project discovery: Jal Jeevan Mission (jaljeevanmission.gov.in), Swachh Bharat Mission (swachhbharatmission.ddws.gov.in), NRLM (nrlm.gov.in), PMKSY (pmksy.gov.in), AMRUT (amrut.gov.in), PMAY Urban (pmay-urban.gov.in), PMAY Gramin (pmayg.nic.in), NMCG (nmcg.nic.in), Pathashree, Rastashree, APAS and Anandadhara. These are supporting records unless a tender listing is confirmed.",
+    "Subordinate units: all regulated market committees, Krishak Bazars, agricultural farms, irrigation and PHE divisions, PWD circles, forest and wildlife divisions, zoo authority, ICDS project offices, power stations and electrical divisions. Include Bakreswar, Bandel, Kolaghat, Sagardighi, Santaldih, Durgapur, Mejia, Farakka, Purulia pumped storage, Rammam and Teesta hydel projects.",
+    "Newspaper discovery (licensed access only)",
+    "Anandabazar Patrika (anandabazar.com), Bartaman (bartamanpatrika.com), Aajkaal (aajkaal.in), Sangbad Pratidin (sangbadpratidin.in), Ei Samay (eisamay.com), Uttarbanga Sambad (uttarbangasambad.com), The Telegraph (telegraphindia.com), The Statesman (thestatesman.com), Times of India (timesofindia.indiatimes.com), Business Standard (business-standard.com), Financial Express (financialexpress.com). Include official advertisements and physical notices through authorised manual submission.",
+    "Historical winners and contractor intelligence",
+    "Collect award of contract, results, letters of acceptance, work orders, purchase orders, bid evaluation reports, contractor enlistment and debarment registers from both WB portals, GeM, CPPP, IREPS, PMGSY and local authorities. Use MCA (mca.gov.in), GST (gst.gov.in) and Udyam (udyamregistration.gov.in) only for permitted business verification. Store public business contact details with provenance. L1 is not a confirmed winner.",
+    "14 / Engineering requirements and acceptance",
+    "Source registry: authority ID, parent ID, LGD code, district, block, department, source type, base URL, verified tender/archive/award URLs, permitted access method, schedule, last success, last error, access restrictions, status and evidence. Distinguish publication portals, discovery directories and supporting records.",
+    "Collection: use authorised APIs or feeds where available, permitted HTML retrieval, PDF extraction and OCR fallback. Do not bypass CAPTCHA or access controls; request authorised access or use a manual queue. Track all pages, archives, revisions and document checksums. Deduplicate by portal ID and authority/reference, preserving all source links.",
+    "Document types: NIT, NIeT, NIQ, EOI, RFP, RFQ, limited/open/short tender, quotations, empanelment, auctions, rate contracts, BOQ, corrigenda, extensions, cancellations, re-tenders, technical and financial evaluations, LOA, award, work order, purchase order, completion and debarment notices.",
+    "Suggested polling: primary portals 15–60 minutes, departments and districts 1–4 hours, institutions and local bodies 4–12 hours, awards daily, directory discovery weekly; subject to permission and rate limits. Filter central tenders by actual work or delivery location, not headquarters alone.",
+    "Acceptance: reconcile every current LGD authority and official department; record either a verified source, shared portal mapping, offline-only status or unresolved gap. Test extraction, pagination, documents, updates and awards per source. Report coverage by district and authority; never label a failed or untested source as integrated.",
+    "Official evidence and discovery references",
+    "https://tenders.wb.gov.in/nicgep/app",
+    "https://wbtenders.gov.in/nicgep/app?page=Web",
+    "https://wb.gov.in/government-tender.aspx",
+    "https://finance.wb.gov.in/writereaddata/291-F%28Y%29.pdf",
+    "https://finance.wb.gov.in/writereaddata/772-F%28Y%29.pdf",
+    "https://igod.gov.in/sg/WB/categories",
+    "https://lgdirectory.gov.in",
+    "https://wb.gov.in/government-departments.aspx",
+    "https://data.gov.in"
+  ],
+  "tables": [
+    [
+      {
+        "name": "New WB e-Tender portal",
+        "route": "https://tenders.wb.gov.in/nicgep/app"
+      },
+      {
+        "name": "Legacy WB e-Procurement",
+        "route": "https://wbtenders.gov.in"
+      },
+      {
+        "name": "State tender directory",
+        "route": "https://wb.gov.in/government-tender.aspx"
+      },
+      {
+        "name": "GeM bids",
+        "route": "https://bidplus.gem.gov.in/all-bids"
+      },
+      {
+        "name": "Central e-Procurement",
+        "route": "https://eprocure.gov.in/eprocure/app"
+      },
+      {
+        "name": "Central e-Publishing",
+        "route": "https://eprocure.gov.in/epublish/app"
+      },
+      {
+        "name": "Railways IREPS",
+        "route": "https://ireps.gov.in"
+      },
+      {
+        "name": "PMGSY procurement",
+        "route": "https://pmgsytenders.gov.in"
+      },
+      {
+        "name": "Coal India procurement",
+        "route": "https://coalindiatenders.nic.in"
+      },
+      {
+        "name": "Indian Oil procurement",
+        "route": "https://iocletenders.nic.in"
+      },
+      {
+        "name": "MSTC auctions",
+        "route": "https://mstcecommerce.com"
+      },
+      {
+        "name": "Government e-Auction",
+        "route": "https://eauction.gov.in"
+      }
+    ],
+    [
+      {
+        "name": "Alipurduar",
+        "route": "https://alipurduar.gov.in"
+      },
+      {
+        "name": "Bankura",
+        "route": "https://bankura.gov.in"
+      },
+      {
+        "name": "Birbhum",
+        "route": "https://birbhum.gov.in"
+      },
+      {
+        "name": "Cooch Behar",
+        "route": "https://coochbehar.gov.in"
+      },
+      {
+        "name": "Dakshin Dinajpur",
+        "route": "https://ddinajpur.nic.in"
+      },
+      {
+        "name": "Darjeeling",
+        "route": "https://darjeeling.gov.in"
+      },
+      {
+        "name": "Hooghly",
+        "route": "https://hooghly.nic.in"
+      },
+      {
+        "name": "Howrah",
+        "route": "https://howrah.gov.in"
+      },
+      {
+        "name": "Jalpaiguri",
+        "route": "https://jalpaiguri.gov.in"
+      },
+      {
+        "name": "Jhargram",
+        "route": "https://jhargram.gov.in"
+      },
+      {
+        "name": "Kalimpong",
+        "route": "https://kalimpong.gov.in"
+      },
+      {
+        "name": "Kolkata",
+        "route": "https://kolkata.gov.in"
+      },
+      {
+        "name": "Malda",
+        "route": "https://malda.gov.in"
+      },
+      {
+        "name": "Murshidabad",
+        "route": "https://murshidabad.gov.in"
+      },
+      {
+        "name": "Nadia",
+        "route": "https://nadia.gov.in"
+      },
+      {
+        "name": "North 24 Parganas",
+        "route": "https://north24parganas.gov.in"
+      },
+      {
+        "name": "Paschim Bardhaman",
+        "route": "https://paschimbardhaman.gov.in"
+      },
+      {
+        "name": "Paschim Medinipur",
+        "route": "https://paschimmedinipur.gov.in"
+      },
+      {
+        "name": "Purba Bardhaman",
+        "route": "https://purbabardhaman.nic.in"
+      },
+      {
+        "name": "Purba Medinipur",
+        "route": "https://purbamedinipur.gov.in"
+      },
+      {
+        "name": "Purulia",
+        "route": "https://purulia.gov.in"
+      },
+      {
+        "name": "South 24 Parganas",
+        "route": "https://s24pgs.gov.in"
+      },
+      {
+        "name": "Uttar Dinajpur",
+        "route": "https://uttardinajpur.gov.in"
+      }
+    ],
+    [
+      {
+        "name": "Public Works",
+        "route": "pwd.wb.gov.in"
+      },
+      {
+        "name": "Public Health Engineering",
+        "route": "wbphed.gov.in"
+      },
+      {
+        "name": "Irrigation and Waterways",
+        "route": "wbiwd.gov.in"
+      },
+      {
+        "name": "Panchayat and Rural Development",
+        "route": "prd.wb.gov.in"
+      },
+      {
+        "name": "Urban Development and Municipal Affairs",
+        "route": "udma.wb.gov.in"
+      },
+      {
+        "name": "Health and Family Welfare",
+        "route": "wbhealth.gov.in"
+      },
+      {
+        "name": "Agriculture",
+        "route": "matirkatha.net"
+      },
+      {
+        "name": "Agricultural Marketing",
+        "route": "wbagrimarketing.gov.in"
+      },
+      {
+        "name": "Animal Resources Development",
+        "route": "ard.wb.gov.in"
+      },
+      {
+        "name": "Forest",
+        "route": "westbengalforest.gov.in"
+      },
+      {
+        "name": "Finance",
+        "route": "finance.wb.gov.in"
+      },
+      {
+        "name": "Food and Supplies",
+        "route": "food.wb.gov.in"
+      },
+      {
+        "name": "Housing",
+        "route": "wbhousing.gov.in"
+      },
+      {
+        "name": "Transport",
+        "route": "transport.wb.gov.in"
+      },
+      {
+        "name": "Tourism",
+        "route": "wbtourism.gov.in"
+      },
+      {
+        "name": "School Education",
+        "route": "banglarshiksha.gov.in"
+      },
+      {
+        "name": "Higher Education",
+        "route": "wbhed.gov.in"
+      },
+      {
+        "name": "Technical Education and Skill Development",
+        "route": "sctvesd.wb.gov.in"
+      },
+      {
+        "name": "Labour",
+        "route": "wblabour.gov.in"
+      },
+      {
+        "name": "Land and Land Reforms",
+        "route": "banglarbhumi.gov.in"
+      },
+      {
+        "name": "Home and Hill Affairs",
+        "route": "home.wb.gov.in"
+      },
+      {
+        "name": "Disaster Management and Civil Defence",
+        "route": "wbdmd.gov.in"
+      }
+    ],
+    [
+      {
+        "name": "Local Government Directory",
+        "route": "https://lgdirectory.gov.in"
+      },
+      {
+        "name": "Panchayat department",
+        "route": "https://prd.wb.gov.in"
+      },
+      {
+        "name": "Panchayat tender listing (candidate)",
+        "route": "https://prd.wb.gov.in/tenders/list"
+      },
+      {
+        "name": "eGramSwaraj (works records)",
+        "route": "https://egramswaraj.gov.in"
+      },
+      {
+        "name": "MGNREGA (works records)",
+        "route": "https://nrega.nic.in"
+      },
+      {
+        "name": "PMGSY (scheme records)",
+        "route": "https://pmgsy.nic.in"
+      },
+      {
+        "name": "Rural road works records",
+        "route": "https://omms.nic.in"
+      }
+    ],
+    [
+      {
+        "name": "Kolkata Municipal Corporation",
+        "route": "kmcgov.in"
+      },
+      {
+        "name": "Howrah Municipal Corporation",
+        "route": "myhmc.in"
+      },
+      {
+        "name": "Bidhannagar Municipal Corporation",
+        "route": "bmcwbgov.in"
+      },
+      {
+        "name": "Asansol Municipal Corporation",
+        "route": "asansolmunicipalcorporation.org"
+      },
+      {
+        "name": "Durgapur Municipal Corporation",
+        "route": "durgapurmunicipalcorporation.org"
+      },
+      {
+        "name": "Siliguri Municipal Corporation",
+        "route": "siligurismc.in"
+      },
+      {
+        "name": "Chandernagore Municipal Corporation",
+        "route": "UD&MA directory"
+      },
+      {
+        "name": "All municipalities and notified areas",
+        "route": "LGD and UD&MA register"
+      },
+      {
+        "name": "UD&MA tender listing (candidate)",
+        "route": "https://udma.wb.gov.in/public/tender"
+      },
+      {
+        "name": "KMDA",
+        "route": "kmda.wb.gov.in"
+      },
+      {
+        "name": "HIDCO",
+        "route": "wbhidcoltd.com"
+      },
+      {
+        "name": "NKDA",
+        "route": "nkdamar.org"
+      },
+      {
+        "name": "ADDA",
+        "route": "addaonline.in"
+      },
+      {
+        "name": "Haldia Development Authority",
+        "route": "hda.gov.in"
+      },
+      {
+        "name": "SJDA",
+        "route": "sjda.org"
+      },
+      {
+        "name": "Digha Sankarpur Development Authority",
+        "route": "dsda.org.in"
+      },
+      {
+        "name": "Hooghly River Bridge Commissioners",
+        "route": "hrbc.in"
+      },
+      {
+        "name": "West Bengal Housing Board",
+        "route": "Housing department"
+      }
+    ],
+    [
+      {
+        "name": "Alipurduar",
+        "route": "Alipurduar, Falakata"
+      },
+      {
+        "name": "Bankura",
+        "route": "Bankura, Bishnupur, Sonamukhi"
+      },
+      {
+        "name": "Birbhum",
+        "route": "Bolpur, Suri, Sainthia, Rampurhat, Nalhati, Dubrajpur"
+      },
+      {
+        "name": "Cooch Behar",
+        "route": "Cooch Behar, Dinhata, Mathabhanga, Mekhliganj, Haldibari, Tufanganj"
+      },
+      {
+        "name": "Dakshin Dinajpur",
+        "route": "Balurghat, Gangarampur, Buniadpur"
+      },
+      {
+        "name": "Darjeeling",
+        "route": "Darjeeling, Kurseong, Mirik, Siliguri"
+      },
+      {
+        "name": "Hooghly",
+        "route": "Arambagh, Bansberia, Bhadreswar, Champdani, Dankuni, Chinsurah, Konnagar, Rishra, Serampore, Tarakeswar, Uttarpara, Chandernagore"
+      },
+      {
+        "name": "Howrah",
+        "route": "Howrah, Uluberia, Bally jurisdiction"
+      },
+      {
+        "name": "Jalpaiguri",
+        "route": "Jalpaiguri, Dhupguri, Mal, Mainaguri"
+      },
+      {
+        "name": "Jhargram / Kalimpong",
+        "route": "Jhargram, Kalimpong"
+      },
+      {
+        "name": "Kolkata",
+        "route": "Kolkata Municipal Corporation"
+      },
+      {
+        "name": "Malda",
+        "route": "English Bazar, Old Malda"
+      },
+      {
+        "name": "Murshidabad",
+        "route": "Berhampore, Beldanga, Dhulian, Domkal, Jangipur, Jiaganj-Azimganj, Kandi, Murshidabad"
+      },
+      {
+        "name": "Nadia",
+        "route": "Krishnanagar, Kalyani, Gayeshpur, Chakdaha, Ranaghat, Santipur, Nabadwip, Birnagar, Taherpur, Haringhata, Cooper’s Camp"
+      },
+      {
+        "name": "North 24 Parganas",
+        "route": "Ashoknagar-Kalyangarh, Baduria, Bongaon, Barasat, Barrackpore, Basirhat, Bhatpara, Bidhannagar, Dum Dum, South Dum Dum, North Dum Dum, Garulia, Gobardanga, Habra, Halisahar, Kamarhati, Kanchrapara, Khardah, Madhyamgram, Naihati, New Barrackpore, North Barrackpore, Panihati, Taki, Titagarh"
+      },
+      {
+        "name": "Paschim Bardhaman",
+        "route": "Asansol, Durgapur"
+      },
+      {
+        "name": "Paschim Medinipur",
+        "route": "Medinipur, Kharagpur, Ghatal, Chandrakona, Khirpai, Ramjibanpur, Kharar"
+      },
+      {
+        "name": "Purba Bardhaman",
+        "route": "Bardhaman, Kalna, Katwa, Dainhat, Guskara, Memari"
+      },
+      {
+        "name": "Purba Medinipur",
+        "route": "Haldia, Tamluk, Contai, Egra, Panskura"
+      },
+      {
+        "name": "Purulia",
+        "route": "Purulia, Raghunathpur, Jhalda"
+      },
+      {
+        "name": "South 24 Parganas",
+        "route": "Baruipur, Budge Budge, Diamond Harbour, Jaynagar-Majilpur, Maheshtala, Pujali, Rajpur-Sonarpur"
+      },
+      {
+        "name": "Uttar Dinajpur",
+        "route": "Raiganj, Islampur, Dalkhola, Kaliaganj"
+      }
+    ],
+    [
+      {
+        "name": "WBSEDCL",
+        "route": "wbsedcl.in"
+      },
+      {
+        "name": "WBSETCL",
+        "route": "wbsetcl.in"
+      },
+      {
+        "name": "WBPDCL",
+        "route": "wbpdcl.co.in"
+      },
+      {
+        "name": "Durgapur Projects Limited",
+        "route": "dpl.net.in"
+      },
+      {
+        "name": "WBREDA",
+        "route": "wbreda.org"
+      },
+      {
+        "name": "WBERC",
+        "route": "wberc.gov.in"
+      },
+      {
+        "name": "State Load Despatch Centre",
+        "route": "wbsldc.in"
+      },
+      {
+        "name": "Damodar Valley Corporation",
+        "route": "dvc.gov.in"
+      },
+      {
+        "name": "NTPC",
+        "route": "ntpc.co.in"
+      },
+      {
+        "name": "Power Grid",
+        "route": "powergrid.in"
+      },
+      {
+        "name": "WB Industrial Development Corporation",
+        "route": "wbidc.com"
+      },
+      {
+        "name": "WB Industrial Infrastructure Development Corporation",
+        "route": "wbiidc.org"
+      },
+      {
+        "name": "WB Small Industries Development Corporation",
+        "route": "wbsidcl.in"
+      },
+      {
+        "name": "WB Mineral Development and Trading Corporation",
+        "route": "wbmdtc.com"
+      },
+      {
+        "name": "WEBEL",
+        "route": "webel.in"
+      },
+      {
+        "name": "WB Forest Development Corporation",
+        "route": "wbfdc.com"
+      },
+      {
+        "name": "WB State Marketing Board",
+        "route": "wbsamb.com"
+      },
+      {
+        "name": "WB State Fisheries Development Corporation",
+        "route": "wbsfdc.com"
+      },
+      {
+        "name": "WB State Cooperative Bank",
+        "route": "wbstcb.com"
+      },
+      {
+        "name": "WB Khadi and Village Industries Board",
+        "route": "wbkvib.org.in"
+      },
+      {
+        "name": "WB Financial Corporation",
+        "route": "wbfconline.com"
+      },
+      {
+        "name": "WB Tourism Development Corporation",
+        "route": "wbtdcl.com"
+      },
+      {
+        "name": "WB Transport Corporation",
+        "route": "wbtc.co.in"
+      },
+      {
+        "name": "North Bengal State Transport Corporation",
+        "route": "nbstc.in"
+      },
+      {
+        "name": "South Bengal State Transport Corporation",
+        "route": "sbstc.co.in"
+      }
+    ],
+    [
+      {
+        "name": "WB Medical Services Corporation",
+        "route": "wbmsc.gov.in"
+      },
+      {
+        "name": "WB Pollution Control Board",
+        "route": "wbpcb.gov.in"
+      },
+      {
+        "name": "WB Biodiversity Board",
+        "route": "wbbb.gov.in"
+      },
+      {
+        "name": "WB Minority Development and Finance Corporation",
+        "route": "wbmdfc.org"
+      },
+      {
+        "name": "WB State Beverages Corporation",
+        "route": "bevco.wb.gov.in"
+      },
+      {
+        "name": "National Health Mission",
+        "route": "nhm.gov.in"
+      },
+      {
+        "name": "Swasthya Saathi",
+        "route": "swasthyasathi.gov.in"
+      },
+      {
+        "name": "ESIC",
+        "route": "esic.gov.in"
+      },
+      {
+        "name": "AIIMS Kalyani",
+        "route": "aiimskalyani.edu.in"
+      },
+      {
+        "name": "Chittaranjan National Cancer Institute",
+        "route": "cnci.ac.in"
+      }
+    ],
+    [
+      {
+        "name": "Calcutta University",
+        "route": "caluniv.ac.in"
+      },
+      {
+        "name": "Jadavpur University",
+        "route": "jadavpuruniversity.in"
+      },
+      {
+        "name": "Burdwan University",
+        "route": "buruniv.ac.in"
+      },
+      {
+        "name": "North Bengal University",
+        "route": "nbu.ac.in"
+      },
+      {
+        "name": "Kalyani University",
+        "route": "klyuniv.ac.in"
+      },
+      {
+        "name": "Vidyasagar University",
+        "route": "vidyasagar.ac.in"
+      },
+      {
+        "name": "Rabindra Bharati University",
+        "route": "rbu.ac.in"
+      },
+      {
+        "name": "West Bengal State University",
+        "route": "wbsu.ac.in"
+      },
+      {
+        "name": "Bankura University",
+        "route": "bankurauniv.ac.in"
+      },
+      {
+        "name": "Cooch Behar Panchanan Barma University",
+        "route": "cbpbu.ac.in"
+      },
+      {
+        "name": "Sidho-Kanho-Birsha University",
+        "route": "skbu.ac.in"
+      },
+      {
+        "name": "University of Gour Banga",
+        "route": "ugb.ac.in"
+      },
+      {
+        "name": "Kazi Nazrul University",
+        "route": "knu.ac.in"
+      },
+      {
+        "name": "Presidency University",
+        "route": "presiuniv.ac.in"
+      },
+      {
+        "name": "Aliah University",
+        "route": "aliah.ac.in"
+      },
+      {
+        "name": "Diamond Harbour Women’s University",
+        "route": "dhwu.ac.in"
+      },
+      {
+        "name": "Sanskrit College and University",
+        "route": "sanskritcollegeanduniversity.ac.in"
+      },
+      {
+        "name": "Netaji Subhas Open University",
+        "route": "wbnsou.ac.in"
+      },
+      {
+        "name": "MAKAUT",
+        "route": "makautwb.ac.in"
+      },
+      {
+        "name": "WB University of Health Sciences",
+        "route": "wbuhs.ac.in"
+      },
+      {
+        "name": "Bidhan Chandra Krishi Viswavidyalaya",
+        "route": "bckv.edu.in"
+      },
+      {
+        "name": "Uttar Banga Krishi Viswavidyalaya",
+        "route": "ubkv.ac.in"
+      },
+      {
+        "name": "WB National University of Juridical Sciences",
+        "route": "nujs.edu"
+      },
+      {
+        "name": "Raiganj University",
+        "route": "raiganjuniversity.ac.in"
+      }
+    ],
+    [
+      {
+        "name": "WB Board of Secondary Education",
+        "route": "wbbse.wb.gov.in"
+      },
+      {
+        "name": "WB Council of Higher Secondary Education",
+        "route": "wbchse.wb.gov.in"
+      },
+      {
+        "name": "WB Board of Primary Education",
+        "route": "wbbpe.org"
+      },
+      {
+        "name": "WB Board of Madrasah Education",
+        "route": "wbbme.org"
+      },
+      {
+        "name": "WB Technical and Vocational Council",
+        "route": "sctvesd.wb.gov.in"
+      },
+      {
+        "name": "WB College Service Commission",
+        "route": "wbcsconline.in"
+      },
+      {
+        "name": "WB School Service Commission",
+        "route": "westbengalssc.com"
+      },
+      {
+        "name": "WB Joint Entrance Examinations Board",
+        "route": "wbjeeb.nic.in"
+      },
+      {
+        "name": "West Bengal Police",
+        "route": "wbpolice.gov.in"
+      },
+      {
+        "name": "Kolkata Police",
+        "route": "kolkatapolice.gov.in"
+      },
+      {
+        "name": "CID",
+        "route": "cidwestbengal.gov.in"
+      },
+      {
+        "name": "Calcutta High Court",
+        "route": "calcuttahighcourt.gov.in"
+      },
+      {
+        "name": "District courts",
+        "route": "districts.ecourts.gov.in"
+      },
+      {
+        "name": "WB Legislative Assembly",
+        "route": "wbassembly.gov.in"
+      },
+      {
+        "name": "WB Public Service Commission",
+        "route": "psc.wb.gov.in"
+      },
+      {
+        "name": "Chief Electoral Officer",
+        "route": "ceowestbengal.nic.in"
+      }
+    ],
+    [
+      {
+        "name": "Eastern Railway",
+        "route": "er.indianrailways.gov.in"
+      },
+      {
+        "name": "South Eastern Railway",
+        "route": "ser.indianrailways.gov.in"
+      },
+      {
+        "name": "Northeast Frontier Railway",
+        "route": "nfr.indianrailways.gov.in"
+      },
+      {
+        "name": "Metro Railway Kolkata",
+        "route": "mtp.indianrailways.gov.in"
+      },
+      {
+        "name": "Chittaranjan Locomotive Works",
+        "route": "clw.indianrailways.gov.in"
+      },
+      {
+        "name": "Kolkata Metro Rail Corporation",
+        "route": "kmrc.in"
+      },
+      {
+        "name": "RVNL",
+        "route": "rvnl.org"
+      },
+      {
+        "name": "IRCON",
+        "route": "ircon.org"
+      },
+      {
+        "name": "RITES",
+        "route": "rites.com"
+      },
+      {
+        "name": "RailTel",
+        "route": "railtel.in"
+      },
+      {
+        "name": "IRCTC",
+        "route": "irctc.com"
+      },
+      {
+        "name": "NHAI",
+        "route": "nhai.gov.in"
+      },
+      {
+        "name": "NHIDCL",
+        "route": "nhidcl.com"
+      },
+      {
+        "name": "MoRTH",
+        "route": "morth.nic.in"
+      },
+      {
+        "name": "Airports Authority of India",
+        "route": "aai.aero"
+      },
+      {
+        "name": "SMP Kolkata / Haldia Dock",
+        "route": "smportkolkata.shipping.gov.in"
+      },
+      {
+        "name": "Inland Waterways Authority",
+        "route": "iwai.nic.in"
+      },
+      {
+        "name": "CPWD",
+        "route": "cpwd.gov.in"
+      },
+      {
+        "name": "Military Engineer Services",
+        "route": "mes.gov.in"
+      },
+      {
+        "name": "Border Roads Organisation",
+        "route": "bro.gov.in"
+      },
+      {
+        "name": "DRDO",
+        "route": "drdo.gov.in"
+      },
+      {
+        "name": "BSF / CRPF / CISF / SSB",
+        "route": "bsf.gov.in / crpf.gov.in / cisf.gov.in / ssb.gov.in"
+      },
+      {
+        "name": "Indian Coast Guard",
+        "route": "indiancoastguard.gov.in"
+      },
+      {
+        "name": "GRSE",
+        "route": "grse.in"
+      },
+      {
+        "name": "AWEIL",
+        "route": "aweil.in"
+      },
+      {
+        "name": "Defence Estates",
+        "route": "dgde.gov.in"
+      }
+    ],
+    [
+      {
+        "name": "Coal India / Eastern Coalfields",
+        "route": "coalindia.in / easterncoal.nic.in"
+      },
+      {
+        "name": "SAIL (Durgapur, IISCO, Alloy Steels)",
+        "route": "sail.co.in"
+      },
+      {
+        "name": "Indian Oil / BPCL / HPCL",
+        "route": "iocl.com / bharatpetroleum.in / hindustanpetroleum.com"
+      },
+      {
+        "name": "ONGC / GAIL",
+        "route": "ongcindia.com / gailonline.com"
+      },
+      {
+        "name": "BHEL / BSNL",
+        "route": "bhel.com / bsnl.co.in"
+      },
+      {
+        "name": "Balmer Lawrie",
+        "route": "balmerlawrie.com"
+      },
+      {
+        "name": "Bridge and Roof",
+        "route": "bridgeroof.co.in"
+      },
+      {
+        "name": "Andrew Yule / Braithwaite",
+        "route": "andrewyule.com / braithwaiteindia.com"
+      },
+      {
+        "name": "Hindustan Copper",
+        "route": "hindustancopper.com"
+      },
+      {
+        "name": "NPCC / NBCC / EPI / WAPCOS",
+        "route": "npcc.gov.in / nbccindia.in / epi.gov.in / wapcos.co.in"
+      },
+      {
+        "name": "FCI / CWC",
+        "route": "fci.gov.in / cewacor.nic.in"
+      },
+      {
+        "name": "National Jute Board / JCI / Tea Board",
+        "route": "jute.com / jutecorp.in / teaboard.gov.in"
+      },
+      {
+        "name": "SPMCIL / India Government Mint",
+        "route": "spmcil.com"
+      },
+      {
+        "name": "NSIC / India Post",
+        "route": "nsic.co.in / indiapost.gov.in"
+      },
+      {
+        "name": "EPFO / Income Tax / CBIC",
+        "route": "epfindia.gov.in / incometaxindia.gov.in / cbic.gov.in"
+      },
+      {
+        "name": "SBI / UCO / PNB",
+        "route": "sbi.co.in / ucobank.com / pnbindia.in"
+      },
+      {
+        "name": "Bank of Baroda / Bank of India",
+        "route": "bankofbaroda.in / bankofindia.co.in"
+      },
+      {
+        "name": "Canara / Union Bank / Indian Bank",
+        "route": "canarabank.com / unionbankofindia.co.in / indianbank.in"
+      },
+      {
+        "name": "Central Bank / IOB",
+        "route": "centralbankofindia.co.in / iob.in"
+      },
+      {
+        "name": "Bank of Maharashtra / Punjab & Sind",
+        "route": "bankofmaharashtra.in / punjabandsindbank.co.in"
+      },
+      {
+        "name": "RBI / NABARD / SIDBI",
+        "route": "rbi.org.in / nabard.org / sidbi.in"
+      },
+      {
+        "name": "LIC / National Insurance",
+        "route": "licindia.in / nationalinsurance.nic.co.in"
+      },
+      {
+        "name": "New India / Oriental / United India",
+        "route": "newindia.co.in / orientalinsurance.org.in / uiic.co.in"
+      }
+    ],
+    [
+      {
+        "name": "IIT Kharagpur",
+        "route": "iitkgp.ac.in"
+      },
+      {
+        "name": "IIM Calcutta",
+        "route": "iimcal.ac.in"
+      },
+      {
+        "name": "NIT Durgapur",
+        "route": "nitdgp.ac.in"
+      },
+      {
+        "name": "IIEST Shibpur",
+        "route": "iiests.ac.in"
+      },
+      {
+        "name": "IISER Kolkata",
+        "route": "iiserkol.ac.in"
+      },
+      {
+        "name": "Indian Statistical Institute",
+        "route": "isical.ac.in"
+      },
+      {
+        "name": "Visva-Bharati",
+        "route": "visvabharati.ac.in"
+      },
+      {
+        "name": "Saha Institute",
+        "route": "saha.ac.in"
+      },
+      {
+        "name": "Bose Institute",
+        "route": "jcbose.ac.in"
+      },
+      {
+        "name": "IACS",
+        "route": "iacs.res.in"
+      },
+      {
+        "name": "CSIR CGCRI / CMERI",
+        "route": "cgcri.res.in / cmeri.res.in"
+      },
+      {
+        "name": "ICAR CIFRI",
+        "route": "cifri.res.in"
+      },
+      {
+        "name": "NIBMG",
+        "route": "nibmg.ac.in"
+      },
+      {
+        "name": "National Institute of Homoeopathy",
+        "route": "nih.nic.in"
+      },
+      {
+        "name": "NILD",
+        "route": "nild.nic.in"
+      },
+      {
+        "name": "NIFT Kolkata",
+        "route": "nift.ac.in"
+      },
+      {
+        "name": "Geological Survey of India",
+        "route": "gsi.gov.in"
+      },
+      {
+        "name": "Botanical / Zoological Survey",
+        "route": "bsi.gov.in / zsi.gov.in"
+      },
+      {
+        "name": "Survey of India",
+        "route": "surveyofindia.gov.in"
+      },
+      {
+        "name": "Indian Museum",
+        "route": "indianmuseumkolkata.org"
+      },
+      {
+        "name": "Victoria Memorial Hall",
+        "route": "victoriamemorial-cal.org"
+      },
+      {
+        "name": "National Council of Science Museums",
+        "route": "ncsm.gov.in"
+      },
+      {
+        "name": "KVS / NVS",
+        "route": "kvsangathan.nic.in / navodaya.gov.in"
+      },
+      {
+        "name": "National Library",
+        "route": "nationallibrary.gov.in"
+      }
+    ]
+  ]
+}
