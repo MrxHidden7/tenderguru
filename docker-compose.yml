@@ -11,11 +11,47 @@ services:
       TENDERGURU_SECURE_COOKIE: ${TENDERGURU_SECURE_COOKIE:-0}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       TENDERGURU_CLAUDE_MODEL: ${TENDERGURU_CLAUDE_MODEL:-}
-  fetcher:
-    build: .
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-ap-south-1}
+  redis:
+    image: redis:7.4-alpine
     restart: unless-stopped
-    command: ["python", "-u", "-m", "services.api.all_sources", "--hourly"]
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
+    volumes:
+      - queue:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    restart: unless-stopped
+    init: true
+    shm_size: 512mb
+    environment:
+      TENDERGURU_REDIS_URL: redis://redis:6379/0
+      TENDERGURU_DOCUMENT_BUCKET: ${TENDERGURU_DOCUMENT_BUCKET:-}
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-ap-south-1}
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - catalogue:/data
+  beat:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    restart: unless-stopped
+    command: ["celery", "-A", "services.api.tasks:app", "beat", "--loglevel=INFO", "--schedule=/data/celerybeat-schedule"]
+    environment:
+      TENDERGURU_REDIS_URL: redis://redis:6379/0
+    depends_on:
+      redis:
+        condition: service_healthy
     volumes:
       - catalogue:/data
 volumes:
   catalogue:
+  queue:

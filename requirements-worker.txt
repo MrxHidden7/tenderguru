@@ -1,0 +1,7 @@
+-r requirements.txt
+celery[redis]==5.6.3
+redis==8.2.0
+boto3==1.44.22
+httpx==0.28.1
+playwright==1.62.0
+seleniumbase==4.58.3
