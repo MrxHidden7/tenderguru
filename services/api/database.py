@@ -98,7 +98,7 @@ class PostgresConnection:
         import psycopg
         from psycopg.pq import TransactionStatus
         if self.raw.info.transaction_status == TransactionStatus.IDLE:
-            self.raw.execute('BEGIN')
+            self.raw.execute('SELECT 1')  # Psycopg starts the outer transaction implicitly.
         if sql.strip().upper() == 'BEGIN IMMEDIATE':
             # Equivalent protection for multi-statement budget/account decisions
             # across hosts. Kept coarse intentionally until locks are domain-scoped.
