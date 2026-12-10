@@ -41,6 +41,7 @@ def run():
             before = Path(source).read_bytes()
             with mock.patch.dict(os.environ, {'TENDERGURU_DATABASE_URL': url}):
                 with sqlite3.connect(source) as broken:
+                    broken.execute('DROP INDEX tenders_document_lookup')
                     original = broken.execute('SELECT id,data FROM tenders LIMIT 1').fetchone()
                     broken.execute('UPDATE tenders SET data=? WHERE id=?', ('invalid-json', original[0]))
                 try:
