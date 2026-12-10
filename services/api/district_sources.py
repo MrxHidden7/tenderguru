@@ -1,11 +1,14 @@
 """Public district listing adapters and one-pass source synchronization."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
+import subprocess
+import sys
 import json
 import time
 from urllib.parse import urljoin, urlsplit
 from lxml import html
 from datetime import datetime, timezone
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .catalog import connect, initialize, today
@@ -14,6 +17,7 @@ from .classify import reclassify_all
 from .worktype import reclassify_all as reclassify_work_types
 from .import_bankura import NoRows, parse, store_rows
 from .registry import SOURCES as REGISTRY
+from .source_access import BLOCKED_MESSAGE, ERROR_BODY_LIMIT, requires_human_verification
 
 # The registry is the single list of district sources: a source is synchronised when it names a district
 # and its connector is available. Adding a district means adding one registry row.
@@ -64,9 +68,11 @@ def sync(district):
             seen.add(url)
             request = Request(url, headers={'User-Agent': 'TenderGuru/0.4 (district procurement listings)'})
             with opener.open(request, timeout=15) as response:
+                content = response.read(MAX_BYTES + 1)
+                if requires_human_verification(content, response.headers):
+                    raise ValueError(BLOCKED_MESSAGE)
                 if response.headers.get_content_type() != 'text/html':
                     raise ValueError('Unexpected content type')
-                content = response.read(MAX_BYTES + 1)
             if len(content) > MAX_BYTES:
                 raise ValueError('Source exceeded the maximum response size')
             try:
@@ -79,6 +85,14 @@ def sync(district):
             url = next_listing_page(base, url, content)
             if url and url not in seen:
                 time.sleep(1)
+    except HTTPError as problem:
+        error = str(problem)[:240]
+        try:
+            with problem:
+                if requires_human_verification(problem.read(ERROR_BODY_LIMIT), problem.headers):
+                    error = BLOCKED_MESSAGE
+        except (OSError, AttributeError):
+            pass  # Preserve the HTTP failure if the response body is unavailable.
     except (URLError, TimeoutError, OSError, ValueError) as problem:
         error = str(problem)[:240]
     except Exception as problem:  # a bug or odd page in one district must not stop the other districts
@@ -92,9 +106,20 @@ def sync(district):
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('--district', choices=SOURCES)
+    cli.add_argument('--hourly', action='store_true', help='Run immediately and schedule a non-overlapping check each hour.')
     args = cli.parse_args()
+    if args.hourly:
+        command = [sys.executable, '-u', '-m', 'services.api.district_sources']
+        if args.district:
+            command += ['--district', args.district]
+        while True:
+            started = time.monotonic()
+            subprocess.run(command, check=False)
+            time.sleep(max(0, 3600 - (time.monotonic() - started)))
     initialize()
-    results = [sync(district) for district in ([args.district] if args.district else SOURCES)]
+    districts = [args.district] if args.district else SOURCES
+    with ThreadPoolExecutor(max_workers=4) as workers:
+        results = list(workers.map(sync, districts))
     with connect() as db:  # also applies improved rules to notices that have dropped off the district pages
         classification = {'departments': reclassify_all(db), 'work_types': reclassify_work_types(db)}
     reading = None

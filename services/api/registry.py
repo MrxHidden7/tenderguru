@@ -19,7 +19,10 @@ def normalize(text):
 
 DISTRICT_REGISTRY = _load('districts.json')
 CATEGORIES = _load('categories.json')
-SOURCES = _load('source_registry.json')
+from .source_scope import expand, report
+
+SOURCES, SOURCE_REQUIREMENTS, ADDITIONAL_SOURCE_REQUIREMENTS = expand(
+    _load('source_requirements.json'), _load('source_registry.json'))
 DEPARTMENT_NAMES = _load('departments.json')
 
 _DISTRICT_LOOKUP = {}
@@ -74,5 +77,10 @@ def coverage_summary():
     for row in SOURCES:
         counts[row['connector_status']] = counts.get(row['connector_status'], 0) + 1
     return {'sources': len(SOURCES), 'by_status': counts,
+            'document_requirements': len(SOURCE_REQUIREMENTS),
             'note': 'A source counts as integrated only after its connector is validated against live data. '
                     'Listing a source does not mean its tenders are collected.'}
+
+
+def source_coverage():
+    return report(SOURCES, SOURCE_REQUIREMENTS, ADDITIONAL_SOURCE_REQUIREMENTS)

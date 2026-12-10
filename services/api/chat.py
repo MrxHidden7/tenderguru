@@ -314,8 +314,11 @@ def get_department_statistics(args):
 
 
 def get_source_coverage(args):
-    _check_keys(args, [])
-    return coverage_summary() | {'sources': [{'name': s.get('name') or s['id'], 'status': s['connector_status']} for s in SOURCES]}
+    _check_keys(args, ['limit', 'offset'])
+    limit, offset = _page(args)
+    selected = SOURCES[offset:offset + limit]
+    return coverage_summary() | {'sources': [{'name': s.get('name') or s['id'], 'status': s['connector_status']} for s in selected],
+                                 'offset': offset, 'next_offset': offset + limit if offset + limit < len(SOURCES) else None}
 
 
 def _schema(properties, required=()):
@@ -348,7 +351,8 @@ TOOLS = {
     'compare_contractors': (compare_contractors, 'Compare 2 to 5 contractors.', _schema({'contractor_ids': {'type': 'array', 'items': S}}, ['contractor_ids'])),
     'get_department_statistics': (get_department_statistics, 'Counts of loaded tenders and awards for a department.', _schema({'department': DEPARTMENT}, ['department'])),
     'get_district_statistics': (get_district_statistics, 'Counts of loaded tenders and awards for a district.', _schema({'district': DISTRICT}, ['district'])),
-    'get_source_coverage': (get_source_coverage, 'Which procurement sources are integrated and which are not.', _schema({})),
+    'get_source_coverage': (get_source_coverage, 'Procurement coverage totals and a page of sources. Follow next_offset for more.',
+                            _schema({'limit': N, 'offset': N})),
 }
 
 

@@ -1,6 +1,8 @@
 """Operator tools: user accounts, hiding bad listings, and the health of each district source."""
 from datetime import datetime, timedelta, timezone
 
+from .source_access import BLOCKED_MESSAGE
+
 
 class ManageError(Exception):
     def __init__(self, status, message):
@@ -101,6 +103,8 @@ def source_jobs(db, districts, now=None):
             except ValueError:
                 pass
         state = 'never run' if not runs else 'failing' if failing >= 3 else 'stale' if age_hours is None or age_hours > 18 else 'ok'
+        if runs and runs[0][2] == BLOCKED_MESSAGE:
+            state = 'blocked'
         out.append({'district': district, 'state': state, 'last_success': last_ok[0] if last_ok else None, 'last_records': last_ok[1] if last_ok else None,
                     'hours_since_success': age_hours, 'failing_in_a_row': failing, 'last_error': last_error[2][:300] if last_error else None,
                     'runs_recorded': len(runs)})

@@ -342,22 +342,43 @@ class _NoRedirect(HTTPRedirectHandler):
 
 
 def check_document_url(url):
+    from .source_fetch import document_hosts
     parts = urlsplit(url or '')
-    if parts.scheme != 'https' or parts.netloc not in ALLOWED_HOSTS or not parts.path.lower().endswith('.pdf'):
+    if parts.scheme != 'https' or parts.netloc not in document_hosts() or not parts.path.lower().endswith('.pdf'):
         raise DocumentError('This source is not supported for document analysis.')
 
 
 def fetch_pdf(url):
     """Download an official PDF: allowlisted host, no redirects, size and type checked."""
+    from .source_access import BLOCKED_MESSAGE, ERROR_BODY_LIMIT, requires_human_verification
+
     check_document_url(url)
+    if urlsplit(url).hostname not in ALLOWED_HOSTS:
+        from .source_fetch import public_host
+        try:
+            public_host(urlsplit(url).hostname)
+        except (OSError, ValueError):
+            raise DocumentError('The registered document host could not be safely reached.') from None
+    unavailable = 'The official document could not be downloaded. Open the official link instead.'
     try:
         with build_opener(_NoRedirect).open(Request(url, headers={'User-Agent': 'TenderGuru/1.0'}), timeout=30) as response:
             data = response.read(MAX_PDF_BYTES + 1)
-    except (HTTPError, URLError, TimeoutError):
-        raise DocumentError('The official document could not be downloaded. Open the official link instead.') from None
+            headers = getattr(response, 'headers', None)
+    except HTTPError as error:
+        try:
+            with error:
+                if requires_human_verification(error.read(ERROR_BODY_LIMIT), error.headers):
+                    unavailable = BLOCKED_MESSAGE
+        except (OSError, AttributeError):
+            pass
+        raise DocumentError(unavailable) from None
+    except (URLError, TimeoutError):
+        raise DocumentError(unavailable) from None
     if len(data) > MAX_PDF_BYTES:
         raise DocumentError('The official document is too large to analyse.')
     if not data.startswith(b'%PDF'):
+        if requires_human_verification(data, headers):
+            raise DocumentError(BLOCKED_MESSAGE)
         raise DocumentError('The official link did not return a PDF.')
     return data
 
