@@ -26,6 +26,11 @@ with tempfile.TemporaryDirectory() as folder:
     from services.api import tasks
     tasks.connection().ping()
     job = engine.enqueue('closed')
+    urgent = engine.enqueue('awards')
+    tasks.execute.apply_async(args=[job], task_id=job, priority=9)
+    tasks.execute.apply_async(args=[urgent], task_id=urgent, priority=0)
+    with catalog.connect() as db:
+        db.execute('UPDATE engine_jobs SET published=? WHERE id IN (?,?)', (time.time(), job, urgent))
     worker = subprocess.Popen([sys.executable, '-m', 'celery', '-A', 'services.api.tasks:app',
                                'worker', '--pool=solo', '--concurrency=1', '--loglevel=WARNING'],
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -34,11 +39,14 @@ with tempfile.TemporaryDirectory() as folder:
         deadline = time.monotonic() + 45
         while time.monotonic() < deadline:
             with catalog.connect() as db:
-                state = db.execute('SELECT state FROM engine_jobs WHERE id=?', (job,)).fetchone()[0]
-            if state == 'succeeded': break
+                results = dict((identifier, (state, finished)) for identifier, state, finished in db.execute(
+                    'SELECT id,state,finished FROM engine_jobs WHERE id IN (?,?)', (job, urgent)))
+                state = results[job][0]
+            if all(row[0] == 'succeeded' for row in results.values()): break
             time.sleep(.2)
-        assert state == 'succeeded', state
-        print('Redis/Celery: brokered job acknowledged and persisted successfully', flush=True)
+        assert all(row[0] == 'succeeded' for row in results.values()), results
+        assert results[urgent][1] <= results[job][1], 'Urgent job was held behind the archive queue'
+        print('Redis/Celery: brokered jobs persisted; urgent work consumed ahead of an older low-priority job', flush=True)
     finally:
         worker.terminate()
         worker.wait(timeout=10)
