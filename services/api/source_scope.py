@@ -16,7 +16,24 @@ def urls(text):
                              for match in DOMAIN.findall(text)))
 
 
-def expand(specification, existing):
+def correct(row, endpoint, corrections):
+    """Apply a live-check finding for a directory URL: a moved site, a hijacked domain or a gated portal."""
+    moved = corrections.get('moved', {}).get(endpoint)
+    if moved and row.get('base_url') == endpoint:
+        row['listed_url'] = endpoint
+        row['base_url'] = moved['url']
+        row['domain'] = urlsplit(moved['url']).netloc
+        row['correction'] = moved['evidence']
+    blocked = corrections.get('blocked', {}).get(endpoint)
+    if blocked:
+        row['access_state'] = blocked['state']
+        row['access_note'] = blocked['evidence']
+        if blocked['state'] == 'compromised_domain':
+            row['connector_status'] = 'disabled'
+
+
+def expand(specification, existing, corrections=None):
+    corrections = corrections or {}
     sources = list(existing)
     requirements = []
     for table, rows in enumerate(specification['tables']):
@@ -29,10 +46,11 @@ def expand(specification, existing):
             for number, name in enumerate(names):
                 endpoints = candidates or [None]
                 for endpoint_index, endpoint in enumerate(endpoints):
+                    current = corrections.get('moved', {}).get(endpoint, {}).get('url', endpoint)
                     match = next((row for row in sources if endpoint and (
-                        row.get('tender_listing_url') == endpoint or row.get('base_url') == endpoint or
+                        endpoint in (row.get('tender_listing_url'), row.get('base_url'), row.get('listed_url')) or
                         (table == 1 and row.get('district') == item['name'] and
-                         row.get('domain') == urlsplit(endpoint).netloc))), None)
+                         row.get('domain') == urlsplit(current).netloc))), None)
                     if match is None:
                         match = {
                             'id': f'scope-{table}-{index}-{number}-{endpoint_index}',
@@ -48,6 +66,8 @@ def expand(specification, existing):
                             'requirement_id': requirement_id,
                         }
                         sources.append(match)
+                    if endpoint:
+                        correct(match, endpoint, corrections)
                     linked.append(match['id'])
             requirements.append({'id': requirement_id, 'group': GROUPS[table],
                                  **item, 'source_ids': list(dict.fromkeys(linked))})
@@ -59,7 +79,7 @@ def expand(specification, existing):
         paragraph['source_ids'] = []
         for number, endpoint in enumerate(urls(paragraph['text'])):
             match = next((row for row in sources if endpoint in (
-                row.get('base_url'), row.get('tender_listing_url'))), None)
+                row.get('base_url'), row.get('tender_listing_url'), row.get('listed_url'))), None)
             if match is None:
                 match = {'id': paragraph['id'] + f'-url-{number}',
                          'name': urlsplit(endpoint).netloc, 'domain': urlsplit(endpoint).netloc,
@@ -71,19 +91,32 @@ def expand(specification, existing):
                          'coverage': 'none', 'source_group': 'Supporting and discovery references',
                          'requirement_id': paragraph['id']}
                 sources.append(match)
+            correct(match, endpoint, corrections)
             paragraph['source_ids'].append(match['id'])
     return sources, requirements, prose
 
 
-def report(sources, requirements, prose):
+def status(linked):
+    states = {row['connector_status'] for row in linked}
+    if linked and states == {'integrated'}:
+        return 'validated'
+    if linked and states <= {'integrated', 'connector_available'}:
+        return 'collecting'  # a connector runs every hour; not yet watched long enough to call it validated
+    return 'integration_required'
+
+
+def report(sources, requirements, prose, checks=None):
     by_id = {row['id']: row for row in sources}
+    results = (checks or {}).get('results', {})
     entries = []
     for requirement in requirements:
         linked = [by_id[key] for key in requirement['source_ids']]
-        entries.append(requirement | {'status': 'validated' if linked and all(
-            row['connector_status'] == 'integrated' for row in linked) else 'integration_required'})
+        found = [dict(url=url, **results[url]) for url in urls(requirement['route']) if url in results]
+        entries.append(requirement | {'status': status(linked), 'checks': found})
     return {'document_rows': len(entries), 'requirements': entries,
             'additional_requirements': prose,
             'complete': False,
+            'checked': (checks or {}).get('checked'),
+            'check_summary': (checks or {}).get('summary', {}),
             'note': 'All document rows are tracked. Full coverage requires live connector validation '
                     'and reconciliation with current LGD and department directories.'}

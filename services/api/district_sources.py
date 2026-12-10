@@ -4,15 +4,16 @@ from concurrent.futures import ThreadPoolExecutor
 import subprocess
 import sys
 import json
+import re
 import time
 from urllib.parse import urljoin, urlsplit
 from lxml import html
 from datetime import datetime, timezone
 from urllib.error import HTTPError, URLError
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
 
 from .catalog import connect, initialize, today
-from . import ai, docread
+from . import ai, docread, source_tls
 from .classify import reclassify_all
 from .worktype import reclassify_all as reclassify_work_types
 from .import_bankura import NoRows, parse, store_rows
@@ -24,6 +25,8 @@ from .source_access import BLOCKED_MESSAGE, ERROR_BODY_LIMIT, requires_human_ver
 SOURCES = {row['district']: row['tender_listing_url'] for row in REGISTRY
            if row.get('district') and row['connector_status'] in ('connector_available', 'integrated')}
 MAX_BYTES = 2_000_000
+# The S3WaaS district template's own message for a category with nothing published.
+EMPTY_LISTING = re.compile(r'Sorry, no notice matched this category', re.I)
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -62,7 +65,7 @@ def sync(district):
     base = SOURCES[district]
     url = base
     seen = set()
-    opener = build_opener(NoRedirect())
+    opener = build_opener(NoRedirect(), HTTPSHandler(context=source_tls.context()))
     try:
         while url and url not in seen and len(seen) < 20:
             seen.add(url)
@@ -78,8 +81,9 @@ def sync(district):
             try:
                 count += import_district(district, content, today())
             except NoRows:
-                # An empty page after the first is simply the end of the listing; an empty first page means the layout changed.
-                if len(seen) == 1:
+                # An empty page after the first is simply the end of the listing. An empty first page means the
+                # layout changed, unless the site says outright that the category has no notices today.
+                if len(seen) == 1 and not EMPTY_LISTING.search(content.decode('utf-8', errors='replace')):
                     raise
                 break
             url = next_listing_page(base, url, content)

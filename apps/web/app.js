@@ -1731,9 +1731,12 @@ async function loadAdminOps() {
   }
   await loadIntake();
   const coverage = await api('/sources/coverage');
-  el('source-coverage-note').textContent = coverage.document_rows + ' directory entries tracked. ' + coverage.note;
+  const checked = coverage.checked ? ' Live check ' + coverage.checked + ': ' + Object.entries(coverage.check_summary)
+    .map(([state, count]) => count + ' ' + state.replaceAll('_', ' ')).join(', ') + '.' : '';
+  el('source-coverage-note').textContent = coverage.document_rows + ' directory entries tracked. ' + coverage.note + checked;
   el('source-coverage-gaps').replaceChildren(...coverage.requirements.map(item =>
-    node('li', item.group + ' · ' + item.name + ' · ' + item.status.replaceAll('_', ' ') + ' · ' + item.route)),
+    node('li', item.group + ' · ' + item.name + ' · ' + item.status.replaceAll('_', ' ') + ' · ' + item.route +
+      item.checks.map(check => ' · ' + check.state.replaceAll('_', ' ') + ': ' + check.detail).join(''))),
     ...coverage.additional_requirements.map(item => node('li', item.text + ' · review required')));
   const [users, jobs, hidden, merges, duplicates, copies] = await Promise.all([api('/admin/users'), api('/admin/source-jobs'),
     api('/admin/hidden-tenders'), api('/admin/contractor-merges'), api('/admin/contractor-duplicates'), api('/admin/tender-duplicates')]);

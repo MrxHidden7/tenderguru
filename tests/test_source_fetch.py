@@ -96,6 +96,14 @@ class CollectionTests(unittest.TestCase):
         self.assertEqual(len(client.requested), 3)
         self.assertGreaterEqual(result['pending'], 8)
 
+    def test_hijacked_or_gated_sources_are_never_fetched(self):
+        client = Client({})
+        for state in ('compromised_domain', 'authorised_feed_required'):
+            source = dict(SOURCE, id=state, access_state=state, access_note='evidence')
+            result = fetch.collect(source, client=client)
+            self.assertEqual((result['state'], result['detail']), (state, 'evidence'))
+        self.assertEqual(client.requested, [])
+
     def test_unresolved_and_supporting_sources_are_not_fetched_as_tenders(self):
         self.assertEqual(fetch.collect({'id': 'no-url'})['state'], 'unresolved')
         source = SOURCE | {'source_group': 'Supporting and discovery references'}
