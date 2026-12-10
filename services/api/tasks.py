@@ -17,7 +17,7 @@ app.conf.update(task_serializer='json', accept_content=['json'], result_serializ
                 timezone='Asia/Kolkata', enable_utc=True, task_acks_late=True,
                 task_reject_on_worker_lost=True, worker_prefetch_multiplier=1,
                 broker_connection_retry_on_startup=True,
-                broker_transport_options={'visibility_timeout': 900},
+                broker_transport_options={'visibility_timeout': 900, 'priority_steps': [0, 3, 6, 9], 'queue_order_strategy': 'priority'},
                 task_soft_time_limit=480, task_time_limit=540,
                 task_ignore_result=True, worker_max_tasks_per_child=30,
                 beat_schedule={
@@ -55,10 +55,11 @@ def publish():
     engine.snapshot('scheduler', {'process': os.getpid(), 'outbox': 'publishing'})
     now = time.time()
     with catalog.connect() as db:
-        rows = db.execute("SELECT id FROM engine_jobs WHERE state='queued' AND available<=? AND "
-                          '(published IS NULL OR published<?) ORDER BY available LIMIT 100', (now, now - 120)).fetchall()
-    for (job_id,) in rows:
-        execute.apply_async(args=[job_id], task_id=job_id)
+        rows = db.execute("SELECT id,kind,source_id FROM engine_jobs WHERE state='queued' AND available<=? AND "
+                          "(published IS NULL OR published<?) ORDER BY CASE WHEN kind='document' THEN 1 ELSE 0 END,available LIMIT 100", (now, now - 120)).fetchall()
+    priorities = document_priorities() if any(row[1] == 'document' for row in rows) else {}
+    for job_id, kind, source_id in rows:
+        execute.apply_async(args=[job_id], task_id=job_id, priority=priorities.get(source_id, 6) if kind == 'document' else 0)
         with catalog.connect() as db:
             db.execute('UPDATE engine_jobs SET published=? WHERE id=?', (now, job_id))
     return len(rows)
@@ -86,13 +87,23 @@ def source_job(source_id):
     return result
 
 
-def document_urls():
+def document_priorities():
+    priorities = {}
     with catalog.connect() as db:
-        urls = {row[0] for row in db.execute('SELECT DISTINCT document_url FROM collection_intake')}
         for (data,) in db.execute('SELECT data FROM tenders'):
-            tender = json.loads(data)
-            urls.update(tender.get('documents', [tender['document']]))
-    return sorted(url for url in urls if source_fetch.allowed_url(url, source_fetch.document_hosts()))
+            tender = catalog.decorate(json.loads(data))
+            priority = 3 if tender['status'] in {'Open', 'Upcoming', 'Corrigendum'} else 9
+            for url in tender.get('documents', [tender['document']]):
+                priorities[url] = min(priority, priorities.get(url, 9))
+    return priorities
+
+
+def document_urls():
+    priorities = document_priorities()
+    with catalog.connect() as db:
+        urls = {row[0] for row in db.execute('SELECT DISTINCT document_url FROM collection_intake')} | priorities.keys()
+    return sorted((url for url in urls if source_fetch.allowed_url(url, source_fetch.document_hosts())),
+                  key=lambda url: (priorities.get(url, 6), url))
 
 
 def work(job):
@@ -101,14 +112,13 @@ def work(job):
     if kind == 'document': return documents.synchronize(job['source_id'])
     if kind in {'sources', 'corrigenda'}:
         selected = registry.SOURCES
-        if kind == 'corrigenda':
-            with catalog.connect() as db:
-                urls = {json.loads(row[0])['source'] for row in db.execute(
-                    "SELECT data FROM tenders WHERE json_extract(data,'$.notice_type')='Corrigendum'")}
-            selected = [source for source in selected if any(url in source_fetch.seeds(source) for url in urls)]
+        # A new corrigendum can appear on a source with no previous indexed
+        # corrigenda. Check all eligible publishers, honoring source circuits.
         count = 0
         for source in selected:
-            if source.get('connector_status') != 'disabled' and engine.eligible(source['id']):
+            if (source.get('connector_status') != 'disabled' and not source.get('access_state')
+                    and source.get('source_group') not in ('Local government directories', 'Supporting and discovery references')
+                    and source_fetch.seeds(source) and engine.eligible(source['id'])):
                 engine.enqueue('source', source['id']); count += 1
         return {'queued_sources': count}
     if kind == 'documents':

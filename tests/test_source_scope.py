@@ -24,7 +24,9 @@ class SourceScopeTests(unittest.TestCase):
                 # Only a hijacked domain is switched off; every other seed stays an unverified seed.
                 expected = 'disabled' if row.get('access_state') == 'compromised_domain' else 'not_integrated'
                 self.assertEqual(row['connector_status'], expected)
-                self.assertIsNone(row['tender_listing_url'])
+                if row['tender_listing_url'] is not None:
+                    self.assertEqual(row['tender_listing_url'], row['publication_route']['url'])
+                    self.assertTrue(row['publication_route']['evidence_url'].startswith('https://'))
 
     def test_combined_domains_and_municipalities(self):
         self.assertEqual(urls('bsf.gov.in / crpf.gov.in'), ['https://bsf.gov.in', 'https://crpf.gov.in'])

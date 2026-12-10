@@ -130,3 +130,5 @@ of complete coverage. The pass imported 50 distinct notice records and recorded
 5,807 distinct potential document links; 5,782 still required metadata extraction.
 
 PostgreSQL catalogue support and the verified SQLite migration command are documented in [docs/postgresql.md](docs/postgresql.md). AWS provisioning and complete source coverage remain pending.
+
+The [source follow-up](docs/source-followup-2026-12-10.md) records 94 direct publication routes, resumable pagination and a bounded live sample, including the distinction between historical and open notices.

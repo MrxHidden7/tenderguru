@@ -1,0 +1,132 @@
+{
+  "generated_at": "2026-12-10T17:35:28+05:30",
+  "environment": "Isolated development catalogue; not the AWS production database",
+  "full_coverage_complete": false,
+  "mapped_publication_routes": 94,
+  "sample_limit": "Eight source records, one listing page per source; existing source access controls and robots rules retained",
+  "collection_results": [
+    {
+      "source_id": "scope-1-11-0-0",
+      "checked_at": "2026-12-10T11:55:35+00:00",
+      "state": "partial",
+      "detail": "Documents saved in intake; metadata extraction is required; remaining discovered pages will resume next pass",
+      "pages": 1,
+      "imported": 0,
+      "candidates": 4,
+      "pending": 1
+    },
+    {
+      "source_id": "scope-2-4-0-0",
+      "checked_at": "2026-12-10T11:55:35+00:00",
+      "state": "partial",
+      "detail": "Collected notices with published dates and district evidence; remaining discovered pages will resume next pass",
+      "pages": 1,
+      "imported": 562,
+      "candidates": 3602,
+      "pending": 2
+    },
+    {
+      "source_id": "scope-2-14-0-0",
+      "checked_at": "2026-12-10T11:55:35+00:00",
+      "state": "connector_required",
+      "detail": "Page accessible; no supported tender records extracted",
+      "pages": 1,
+      "imported": 0,
+      "candidates": 0,
+      "pending": 0
+    },
+    {
+      "source_id": "scope-4-2-0-0",
+      "checked_at": "2026-12-10T11:55:35+00:00",
+      "state": "partial",
+      "detail": "Page accessible; no supported tender records extracted; remaining discovered pages will resume next pass",
+      "pages": 1,
+      "imported": 0,
+      "candidates": 0,
+      "pending": 1
+    },
+    {
+      "source_id": "scope-4-10-0-0",
+      "checked_at": "2026-12-10T11:55:35+00:00",
+      "state": "fetch_error",
+      "detail": "TimeoutError: The read operation timed out",
+      "pages": 0,
+      "imported": 0,
+      "candidates": 0,
+      "pending": 0
+    },
+    {
+      "source_id": "scope-6-1-0-0",
+      "checked_at": "2026-12-10T11:55:35+00:00",
+      "state": "partial",
+      "detail": "Documents saved in intake; metadata extraction is required; remaining discovered pages will resume next pass",
+      "pages": 1,
+      "imported": 0,
+      "candidates": 852,
+      "pending": 1
+    },
+    {
+      "source_id": "scope-7-0-0-0",
+      "checked_at": "2026-12-10T11:55:47+00:00",
+      "state": "response_too_large",
+      "detail": "AccessError: Response exceeds the listing size limit",
+      "pages": 0,
+      "imported": 0,
+      "candidates": 0,
+      "pending": 0
+    },
+    {
+      "source_id": "scope-8-4-0-0",
+      "checked_at": "2026-12-10T11:55:50+00:00",
+      "state": "partial",
+      "detail": "Documents saved in intake; metadata extraction is required; remaining discovered pages will resume next pass",
+      "pages": 1,
+      "imported": 0,
+      "candidates": 7,
+      "pending": 6
+    }
+  ],
+  "index_totals": {
+    "indexed_notices": 562,
+    "by_status": {
+      "Open": 15,
+      "Closed": 546,
+      "Cancellation notice": 1
+    },
+    "candidate_documents": 4465,
+    "status_basis": "Published start/end dates only; submission times were not extracted"
+  },
+  "document_download_checks": [
+    {
+      "url": "https://cdn.s3waas.gov.in/s35487315b1286f907165907aa8fc96619/uploads/2026/06/17819729575218.pdf",
+      "text_state": "ocr_required",
+      "notice_state": "not_pdf",
+      "size": 322816
+    },
+    {
+      "url": "https://cdn.s3waas.gov.in/s35487315b1286f907165907aa8fc96619/uploads/2026/06/17818483458771.pdf",
+      "text_state": "ocr_required",
+      "notice_state": "not_pdf",
+      "size": 353004
+    }
+  ],
+  "ocr_check": {
+    "url": "https://cdn.s3waas.gov.in/s35487315b1286f907165907aa8fc96619/uploads/2026/06/17818483458771.pdf",
+    "text_state": "extracted",
+    "pages": 1,
+    "text_characters": 1838
+  },
+  "additional_access_findings": {
+    "Purba Bardhaman": "Official search retrieval showed a current S3WaaS tender table, but the collector client returned HTTP 503; not promoted to a working district connector",
+    "PHED": "Published tender/get-pdf routes observed in official sources; collector listing request returned HTTP 503",
+    "Panchayat and Rural Development": "Published tender route is mapped; direct collector request returned HTTP 403"
+  },
+  "limitations": [
+    "Most imported notices in this bounded sample are historical; 562 records do not represent 562 live tenders",
+    "Candidate links do not prove successful download or complete metadata extraction",
+    "No source is promoted to integrated based on a publication URL alone",
+    "The frontier remains bounded to 500 URLs per source and the collector processes 12 pages per default pass",
+    "Source polling intervals, robot restrictions, verification holds and source circuit breakers continue to apply",
+    "AWS resources, production migration and full source-by-source acceptance are not performed by this update"
+  ]
+}
