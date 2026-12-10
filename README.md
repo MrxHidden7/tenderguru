@@ -1,8 +1,8 @@
 # TenderGuru
 
-The new durable background-worker implementation, its deployment limits and the remaining production requirements are documented in [Background extraction engine](docs/background-engine.md). The Compose stack now includes Redis, Celery workers and Celery Beat; it still uses the existing single-host SQLite catalogue. It is not yet the complete RDS/ECS architecture or verified all-source coverage requested in the latest specification.
+The new durable background-worker implementation, its deployment limits and the remaining production requirements are documented in [Background extraction engine](docs/background-engine.md). The Compose stack now includes Redis, Celery workers and Celery Beat; SQLite remains the default, with optional PostgreSQL support and a verified migration command. It is not yet the complete RDS/ECS architecture or verified all-source coverage requested in the latest specification.
 
-TenderGuru is a procurement web application with a FastAPI API and a persistent SQLite catalogue. It includes 18 district connectors, a registry expanded from the supplied West Bengal source directory, and an hourly public-source discovery worker. The bundled seed is a Bankura snapshot; running collectors adds source-backed notices. Full West Bengal coverage is not yet complete: unresolved publication URLs, protected portals and unsupported layouts remain visible in Admin.
+TenderGuru is a procurement web application with a FastAPI API and a persistent SQLite or PostgreSQL catalogue. It includes 21 district connectors, a registry expanded from the supplied West Bengal source directory, and an hourly public-source discovery worker. The bundled seed is a Bankura snapshot; running collectors adds source-backed notices. Full West Bengal coverage is not yet complete: unresolved publication URLs, protected portals and unsupported layouts remain visible in Admin.
 
 ## Run locally
 
