@@ -1,4 +1,4 @@
-import csv
+﻿import csv
 import functools
 import hashlib
 import hmac
@@ -28,7 +28,7 @@ from .awards import Award, find_awards
 from .import_bankura import parse, store_rows
 from .budget import budget as compute_budget
 from . import registry
-from . import insight, accounts, ai, aiadmin, analytics, chat, classify, contractors, docread, notifications, pipeline, ratelimit, worktype
+from . import aiextra, insight, accounts, ai, aiadmin, analytics, chat, classify, contractors, docread, notifications, pipeline, ratelimit, worktype
 from .sharing import FORMATS, MAX_BULK, PUBLIC_FIELDS, bulk_text, channels, share_text, short_date
 from .registry import (CATEGORIES, DEPARTMENT_NAMES, DISTRICT_REGISTRY, HIERARCHY, SOURCES, coverage_summary, resolve_category, resolve_district)
 from .catalog import ROOT, DISTRICTS, DEPARTMENTS, SOURCE, connect, decorate, decorated_rows, initialize, today
@@ -1629,3 +1629,61 @@ def tender_changes(tender_id: Annotated[str, Path(max_length=80)]):
     tender(tender_id)
     with connect() as db:
         return insight.public_changes(db, tender_id)
+
+
+# ---- BOQ analysis and corrigendum reading (AI; need a configured key) ----
+
+def _ai_boq_tender(tender_id):
+    record = load_tender(tender_id)
+    if record.get('notice_type') in ('Corrigendum', 'Cancellation notice', 'Award notice'):
+        raise HTTPException(422, 'A bill of quantities is read from the tender notice itself, not from a corrigendum, cancellation or award notice.')
+    return record
+
+
+@app.get('/api/tenders/{tender_id}/corrigenda')
+def tender_corrigenda(tender_id: Annotated[str, Path(max_length=80)]):
+    return insight.corrigenda(tender(tender_id), decorated_rows())
+
+
+@app.get('/api/tenders/{tender_id}/boq')
+def read_boq(tender_id: Annotated[str, Path(max_length=80)], request: Request):
+    """Stored BOQ analysis only. Never calls Claude, never spends."""
+    current_user(request)
+    _ai_boq_tender(tender_id)
+    found = aiextra.cached_boq(tender_id)
+    if not found:
+        raise HTTPException(404, 'No BOQ analysis exists for this tender yet.')
+    return found | {'cached': True}
+
+
+@app.post('/api/tenders/{tender_id}/boq')
+def run_boq(tender_id: Annotated[str, Path(max_length=80)], request: Request, body: AnalysisRequest = AnalysisRequest()):
+    uid = current_user(request)[0]
+    record = _ai_boq_tender(tender_id)
+    try:
+        return aiextra.analyze_boq(record, uid, refresh=body.refresh)
+    except ai.AIError as error:
+        ai_failure(error)
+
+
+@app.get('/api/tenders/{tender_id}/corrigendum-reading')
+def read_corrigendum_result(tender_id: Annotated[str, Path(max_length=80)], request: Request):
+    current_user(request)
+    if load_tender(tender_id).get('notice_type') != 'Corrigendum':
+        raise HTTPException(422, 'This is not a corrigendum notice.')
+    found = aiextra.cached_corrigendum(tender_id)
+    if not found:
+        raise HTTPException(404, 'This corrigendum has not been read yet.')
+    return found | {'cached': True}
+
+
+@app.post('/api/tenders/{tender_id}/corrigendum-reading')
+def run_corrigendum_reading(tender_id: Annotated[str, Path(max_length=80)], request: Request, body: AnalysisRequest = AnalysisRequest()):
+    uid = current_user(request)[0]
+    record = load_tender(tender_id)
+    if record.get('notice_type') != 'Corrigendum':
+        raise HTTPException(422, 'This is not a corrigendum notice.')
+    try:
+        return aiextra.read_corrigendum(record, uid, refresh=body.refresh)
+    except ai.AIError as error:
+        ai_failure(error)

@@ -165,6 +165,39 @@ function renderEligibility(result) {
   parts.push(aiSection('Requirement check', result.requirements.map(r => cited(statusText[r.status] + ' · ' + r.requirement + ' — ' + r.detail, r.evidence))));
   return parts;
 }
+const inr = value => value === null || value === undefined ? 'not printed' : '₹' + Number(value).toLocaleString('en-IN', {maximumFractionDigits: 2});
+function renderBoq(result) {
+  const s = result.summary;
+  const parts = [node('p', result.disclaimer, 'meta')];
+  if (!s.item_count) return [...parts, node('p', 'No schedule of items could be verified in this document.')];
+  parts.push(node('p', s.item_count + ' items verified · ' + s.priced_items + ' with a price · ' + s.unpriced_items + ' without. Calculated total: ' + inr(s.computed_total) +
+    (s.stated_total ? ' · Total as printed on rows: ' + inr(s.stated_total) : '') + (s.flagged_items ? ' · ' + s.flagged_items + ' row(s) where the printed amount differs from quantity × rate' : ''), 'badge'),
+    node('p', s.note, 'meta'));
+  parts.push(aiSection('Items', result.items.map(i => cited((i.item_no ? i.item_no + '. ' : '') + i.description + ' — ' + (i.quantity ?? '?') + ' ' + i.unit + ' × ' + inr(i.rate) +
+    ' = ' + inr(i.computed_amount ?? i.stated_amount) + (i.flags.length ? ' · Check: ' + i.flags.join('; ') : ''), i.evidence))));
+  return parts;
+}
+const changeText = {closing_date: 'Closing date', opening_date: 'Opening date', emd: 'EMD', estimated_cost: 'Estimated cost', eligibility: 'Eligibility', scope: 'Scope',
+                    document: 'Document', venue: 'Venue', cancellation: 'Cancellation', other: 'Other'};
+function renderCorrigendum(result) {
+  const parts = [node('p', result.disclaimer, 'meta')];
+  if (!result.changes.length) return [...parts, node('p', 'No change could be verified in this corrigendum. Open the official PDF.')];
+  parts.push(aiSection('Changes announced', result.changes.map(c => cited(changeText[c.kind] + ' · ' + c.description +
+    (c.was || c.now ? ' (' + (c.was || 'earlier value not stated') + ' → ' + (c.now || 'new value not stated') + ')' : ''), c.evidence))));
+  return parts;
+}
+function corrigendaPanel(tender) {
+  const panel = node('div');
+  if (tender.notice_type === 'Corrigendum') return panel;
+  api('/tenders/' + encodeURIComponent(tender.id) + '/corrigenda').then(found => {
+    if (!found.length) return;
+    const list = node('ul');
+    for (const c of found) { const item = node('li'); item.append(link(c.title + ' (' + dateText(c.opens) + ')', '/tenders/' + c.id)); list.append(item); }
+    panel.append(node('h3', 'Corrigenda for this tender'), list,
+      node('p', 'Matched by district and reference or title. Open one to have its changes read from the official PDF.', 'meta'));
+  }).catch(() => {});
+  return panel;
+}
 function aiPanel(tender) {
   const panel = node('section', null, 'ai-panel');
   const out = node('div');
@@ -179,10 +212,15 @@ function aiPanel(tender) {
   panel.append(node('h3', 'AI document review'),
     node('p', 'Optional. Reads the official PDF and quotes the page for every statement. Always confirm against the source.', 'meta'));
   const actions = node('div', null, 'actions');
-  actions.append(
-    button('Analyse document', () => run(async () => renderAnalysis(await api(base + '/ai-analysis', post)), 'Reading the official document…')),
-    button('Can I bid?', () => run(async () => renderEligibility(await api(base + '/eligibility')), 'Checking against your company details…')),
-    link('Edit my company details', '/workspace#credentials'));
+  if (tender.notice_type === 'Corrigendum') {
+    actions.append(button('Read this corrigendum', () => run(async () => renderCorrigendum(await api(base + '/corrigendum-reading', post)), 'Reading the corrigendum…')));
+  } else {
+    actions.append(
+      button('Analyse document', () => run(async () => renderAnalysis(await api(base + '/ai-analysis', post)), 'Reading the official document…')),
+      button('Analyse BOQ', () => run(async () => renderBoq(await api(base + '/boq', post)), 'Reading the schedule of items…')),
+      button('Can I bid?', () => run(async () => renderEligibility(await api(base + '/eligibility')), 'Checking against your company details…')),
+      link('Edit my company details', '/workspace#credentials'));
+  }
   panel.append(actions, out);
   api('/ai/status').then(status => { if (!status.available) { actions.hidden = true; panel.append(node('p', 'AI review is not switched on for this site.', 'meta')); } }).catch(() => {});
   api(base + '/risks').then(result => {
@@ -217,7 +255,7 @@ function record(tender, detail = false) {
     }
     article.append(attachments);
   }
-  if (detail) article.append(aiPanel(tender), changesPanel(tender), similarPanel(tender));
+  if (detail) article.append(aiPanel(tender), corrigendaPanel(tender), changesPanel(tender), similarPanel(tender));
   if (detail && account) article.append(teamSharePanel(tender), link('Attach a document to this tender', '/workspace?tender=' + encodeURIComponent(tender.id) + '#vault'));
   if (detail) article.append(link('Add deadline to calendar', '/api/calendar/' + tender.id), link('Ask about this notice', '/assistant?tender=' + tender.id), link(tender.district + ' District source listing', tender.source), node('p', 'Snapshot checked ' + dateText(tender.checked) + '. Confirm submission times and changes in the official notice.', 'meta'));
   return article;

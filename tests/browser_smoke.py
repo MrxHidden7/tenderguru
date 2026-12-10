@@ -91,6 +91,19 @@ with sync_playwright() as playwright:
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'compare page overflows at 360px'
     page.set_viewport_size({'width': 1440, 'height': 900})
     page.evaluate("localStorage.removeItem('tg-compare')")
+    # BOQ and corrigendum results render with their evidence (sample data: the smoke server has no AI key)
+    page.goto(base)
+    html = page.evaluate("""() => {
+      const ev = {page: 2, quote: 'quoted row text'};
+      const box = document.createElement('div');
+      box.append(...renderBoq({disclaimer: 'd', summary: {item_count: 2, priced_items: 1, unpriced_items: 1, computed_total: '240000.00', stated_total: '250000.00', flagged_items: 1, note: 'n'},
+        items: [{item_no: '2', description: 'Brick masonry', unit: 'cum', quantity: '40.00', rate: '6000.00', computed_amount: '240000.00', stated_amount: '250000.00', flags: ['stated amount differs from quantity x rate'], evidence: ev},
+                {item_no: '3', description: 'Plastering', unit: 'sqm', quantity: '200.00', rate: null, computed_amount: null, stated_amount: null, flags: ['rate and amount not printed'], evidence: ev}]}));
+      box.append(...renderCorrigendum({disclaimer: 'd', changes: [{kind: 'closing_date', description: 'Deadline extended', was: '20.01.2027', now: '05.02.2027', evidence: ev}]}));
+      return box.textContent;
+    }""")
+    for expected in ('Brick masonry', '₹2,40,000', 'differs from quantity', 'not printed', 'Closing date', '20.01.2027 → 05.02.2027', 'quoted row text'):
+        assert expected in html, f'AI result view is missing {expected!r}: {html[:300]}'
     # teams and the private vault, signed in
     page.goto(base + '/workspace')
     expect(page.get_by_role('heading', name='Teams', exact=True)).to_be_visible()

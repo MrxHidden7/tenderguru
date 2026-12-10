@@ -304,3 +304,14 @@ Captcha-gated sources (state e-procurement portal, GeM, CPPP, IREPS: not bypasse
 
 ### Needs a Claude key or another service (not built, and not verifiable without it)
 BOQ analyser, reading corrigendum PDFs, semantic (embedding) search, OCR of scanned notices, deeper document reading. Also still open: captcha-gated portals (not bypassed), municipal and PSU sources, mobile device builds, and the items that are yours (operator grant, Claude key, SMTP, alert destination, restore drill, screen-reader review).
+
+
+## Stage 18: BOQ analyser and corrigendum reading (AI; switch on with a Claude key)
+
+- **Analyse BOQ** on a tender page reads the schedule of items from the official PDF. Every row must carry a verbatim quote that is found on the page it cites, or it is dropped. Quantity x rate, the calculated total and any row whose printed amount disagrees are computed in code, never by the model, and the screen says the total covers only verified rows. Rates left blank for the bidder show as "not printed".
+- **Corrigenda**: a tender page lists the corrigendum notices that belong to it (same district, and the same reference or a mostly shared title; no AI, free). On a corrigendum notice, **Read this corrigendum** extracts each announced change (closing date, EMD, scope, and so on) with the earlier and new value and a page-quoted proof.
+- Both go through the same guarded path as the tender analysis: official document hosts only, the operator's spending limits, results cached per document, and they share the operator's `tender_analysis` switch and per-feature call limit (no new setting to find).
+- **Verification status:** 12 new tests and a browser check use a fake model and generated PDFs. **They have not run against the real Claude model or a real BOQ.** Real tenders may print schedules in layouts the model reads badly; that is why unverifiable rows are dropped and the totals are labelled. Try one real BOQ after adding the key and tell me what comes out wrong.
+
+### Still not built
+Semantic (embedding) search: Anthropic has no embeddings endpoint, so it needs a separate embedding provider and key; relevance ranking (Stage 17) is the key-free version. Push notifications need a web-push library and keys. Cognito/SSO needs an AWS user pool. Mobile device builds need a device. Municipal and PSU sources and source discovery need live access to those sites.
