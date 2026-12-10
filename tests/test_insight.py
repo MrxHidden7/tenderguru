@@ -85,6 +85,18 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.client.get('/api/tenders', params={'sort': 'relevance'}).status_code, 200)  # no query: falls back to closing order
         self.assertEqual(self.client.get('/api/tenders.csv', params={'q': 'Development', 'sort': 'relevance'}).status_code, 200)
 
+    def test_closing_sort_puts_notices_still_open_first(self):
+        with mock.patch('services.api.main.today', return_value=date(2026, 12, 20)):
+            closes = [r['closes'] for r in self.client.get('/api/tenders').json()]
+            latest = [r['opens'] for r in self.client.get('/api/tenders', params={'sort': 'latest'}).json()]
+        still_open = [c for c in closes if c >= '2026-12-20']
+        past = [c for c in closes if c < '2026-12-20']
+        self.assertTrue(still_open and past, 'fixture should have both open and past deadlines on this date')
+        self.assertEqual(closes, still_open + past)
+        self.assertEqual(still_open, sorted(still_open))
+        self.assertEqual(past, sorted(past, reverse=True))
+        self.assertEqual(latest, sorted(latest, reverse=True))
+
     def test_similar_and_changes_endpoints(self):
         target = self.rows[0]['id']
         self.assertEqual(self.client.get(f'/api/tenders/{target}/similar').status_code, 200)
