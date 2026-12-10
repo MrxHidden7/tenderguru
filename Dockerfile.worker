@@ -1,7 +1,7 @@
 FROM python:3.12-slim
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    chromium chromium-driver tesseract-ocr tesseract-ocr-eng tesseract-ocr-ben \
+    postgresql-client chromium chromium-driver tesseract-ocr tesseract-ocr-eng tesseract-ocr-ben \
     fonts-noto-core ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY requirements.txt requirements-worker.txt ./
 RUN pip install --no-cache-dir -r requirements-worker.txt && \

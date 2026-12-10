@@ -9,3 +9,7 @@ browser-sessions/
 tender-documents/
 celerybeat-schedule*
 *.source-sync.lock
+backups/
+*.pgdump
+*.pgdump.json
+*.sqlite3.gz

@@ -19,7 +19,7 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import accounts, backup
+from . import accounts, backup, database
 from .catalog import connect, initialize
 
 SYNC_MAX_HOURS = 3         # alert after three hourly intervals
@@ -43,7 +43,7 @@ def check(now=None):
     problems = []
     try:
         with connect() as db:
-            if db.execute('PRAGMA quick_check').fetchone()[0] != 'ok':
+            if not database.postgres_enabled() and db.execute('PRAGMA quick_check').fetchone()[0] != 'ok':
                 problems.append('The database failed its integrity check. Restore from a backup.')
             if db.execute('SELECT COUNT(*) FROM tenders').fetchone()[0] == 0:
                 problems.append('The database holds no tenders.')
@@ -60,7 +60,8 @@ def check(now=None):
                 problems.append('Every district failed in the last 24 hours of syncing: ' + str(recent[0])[:120])
     else:
         problems.append('The tender sync has never run.')
-    files = sorted(backup.backup_folder().glob('tenderguru-*.sqlite3.gz'), key=lambda path: path.stat().st_mtime) \
+    pattern = 'tenderguru-*.pgdump' if database.postgres_enabled() else 'tenderguru-*.sqlite3.gz'
+    files = sorted(backup.backup_folder().glob(pattern), key=lambda path: path.stat().st_mtime) \
         if backup.backup_folder().exists() else []
     if not files:
         problems.append('There is no database backup yet.')

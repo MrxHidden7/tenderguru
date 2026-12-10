@@ -1,6 +1,8 @@
 import json
 import os
 import sqlite3
+from . import database
+from contextlib import nullcontext
 from datetime import date, datetime
 from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
@@ -28,6 +30,8 @@ def decorated_rows():
     and not kept: a second change inside the same tick could otherwise go unnoticed."""
     path = os.environ.get('TENDERGURU_DB', str(ROOT / 'tenderguru.sqlite3'))
     try:
+        if database.postgres_enabled():
+            raise OSError('File cache disabled for shared PostgreSQL catalogue')
         info = os.stat(path)
         key = (path, info.st_mtime_ns, info.st_size, info.st_ino, today())
     except OSError:
@@ -56,28 +60,29 @@ def snapshot():
             for doc, authority, reference, start, end, department in raw]
 
 def connect():
-    db = sqlite3.connect(os.environ.get('TENDERGURU_DB', str(ROOT / 'tenderguru.sqlite3')), timeout=10)
-    db.execute('PRAGMA foreign_keys=ON')
-    return db
+    return database.connect(os.environ.get('TENDERGURU_DB', str(ROOT / 'tenderguru.sqlite3')))
 
-def initialize():
+def initialize(*, db=None, seed=True):
     from .awards import initialize_awards
-    with connect() as db:
+    with (nullcontext(db) if db is not None else connect()) as db:
+        if database.postgres_enabled():
+            db.execute('BEGIN IMMEDIATE')  # Serialize schema creation and seed updates across processes.
         db.executescript("""
+        CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, password TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS source_runs (id INTEGER PRIMARY KEY, district TEXT NOT NULL, checked_at TEXT NOT NULL, records INTEGER NOT NULL, error TEXT);
         CREATE TABLE IF NOT EXISTS tenders (id TEXT PRIMARY KEY, data TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS admins (user_id INTEGER PRIMARY KEY REFERENCES users(id));
         CREATE TABLE IF NOT EXISTS import_log (id INTEGER PRIMARY KEY, kind TEXT, imported_at TEXT, records INTEGER, user_id INTEGER REFERENCES users(id));
         CREATE TABLE IF NOT EXISTS ai_usage (user_id INTEGER REFERENCES users(id), day TEXT, calls INTEGER, PRIMARY KEY(user_id, day));
-        CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, password TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS sessions (digest TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), expires INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS company_profiles (user_id INTEGER PRIMARY KEY REFERENCES users(id), name TEXT NOT NULL, district TEXT NOT NULL, trades TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS bids (user_id INTEGER REFERENCES users(id), tender_id TEXT REFERENCES tenders(id), stage TEXT NOT NULL, PRIMARY KEY(user_id,tender_id));
         CREATE TABLE IF NOT EXISTS saved (user_id INTEGER REFERENCES users(id), tender_id TEXT REFERENCES tenders(id), PRIMARY KEY(user_id,tender_id));
         """)
-        db.executemany('INSERT OR IGNORE INTO tenders VALUES (?,?)',
-                       [(row['id'], json.dumps(row)) for row in snapshot()])
-        initialize_awards(db)
+        if seed:
+            db.executemany('INSERT OR IGNORE INTO tenders VALUES (?,?)',
+                           [(row['id'], json.dumps(row)) for row in snapshot()])
+        initialize_awards(db, seed=seed)
         from .contractors import initialize_contractors
         from .pipeline import initialize_pipeline
         initialize_pipeline(db)
@@ -96,6 +101,9 @@ def initialize():
         from . import engine, documents
         engine.initialize(db)
         documents.initialize(db)
+        manage.ensure_versions(db)
+        from . import award_extract
+        award_extract.initialize(db)
 
 def decorate(row):
     current = today()

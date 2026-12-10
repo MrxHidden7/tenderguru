@@ -33,8 +33,10 @@ class Award(BaseModel):
         return self
 
 
-def initialize_awards(db):
+def initialize_awards(db, *, seed=True):
     db.execute('CREATE TABLE IF NOT EXISTS awards (id TEXT PRIMARY KEY, data TEXT NOT NULL)')
+    if not seed:
+        return
     seeds = json.loads((ROOT / 'data/awards.json').read_text(encoding='utf-8'))
     for row in seeds:
         current = db.execute('SELECT data FROM awards WHERE id=?', (row['id'],)).fetchone()

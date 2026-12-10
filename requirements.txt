@@ -7,3 +7,4 @@ pymupdf==2.2
 cryptography==51.0.1
 boto3==1.44.22
 httpx==0.28.1
+psycopg[binary]==3.3.10

@@ -7,8 +7,11 @@ services:
     volumes:
       - catalogue:/data
     environment:
+      TENDERGURU_DATABASE_URL: ${TENDERGURU_DATABASE_URL:-}
       TENDERGURU_ORIGIN: ${TENDERGURU_ORIGIN:-http://127.0.0.1:8000}
       TENDERGURU_SECURE_COOKIE: ${TENDERGURU_SECURE_COOKIE:-0}
+      TENDERGURU_DOCUMENT_BUCKET: ${TENDERGURU_DOCUMENT_BUCKET:-}
+      TENDERGURU_MASTER_KEY: ${TENDERGURU_MASTER_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       TENDERGURU_CLAUDE_MODEL: ${TENDERGURU_CLAUDE_MODEL:-}
       AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-ap-south-1}
@@ -31,6 +34,9 @@ services:
     init: true
     shm_size: 512mb
     environment:
+      TENDERGURU_DATABASE_URL: ${TENDERGURU_DATABASE_URL:-}
+      TENDERGURU_MASTER_KEY: ${TENDERGURU_MASTER_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       TENDERGURU_REDIS_URL: redis://redis:6379/0
       TENDERGURU_DOCUMENT_BUCKET: ${TENDERGURU_DOCUMENT_BUCKET:-}
       AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-ap-south-1}
@@ -46,6 +52,9 @@ services:
     restart: unless-stopped
     command: ["celery", "-A", "services.api.tasks:app", "beat", "--loglevel=INFO", "--schedule=/data/celerybeat-schedule"]
     environment:
+      TENDERGURU_DATABASE_URL: ${TENDERGURU_DATABASE_URL:-}
+      TENDERGURU_MASTER_KEY: ${TENDERGURU_MASTER_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       TENDERGURU_REDIS_URL: redis://redis:6379/0
     depends_on:
       redis:
