@@ -34,3 +34,16 @@ class SQLTests(unittest.TestCase):
 
     def test_nullable_document_identity_uses_null_safe_comparison(self):
         self.assertIn("IS NOT DISTINCT FROM %s", database.translate("SELECT 1 FROM vault_docs WHERE tender_id IS ?"))
+
+    def test_backup_uri_uses_separate_libpq_environment_values(self):
+        from services.api import postgres_backup
+        result = mock.Mock(returncode=0)
+        with mock.patch.dict(os.environ, {'TENDERGURU_DATABASE_URL': 'postgresql://example:dummy@database.test:5432/catalogue?sslmode=verify-full', 'PGHOST': 'stale.test'}):
+            with mock.patch.object(postgres_backup.subprocess, 'run', return_value=result) as run:
+                postgres_backup.tool(['pg_dump', '--format=custom'])
+        values = run.call_args.kwargs['env']
+        self.assertEqual(values['PGDATABASE'], 'catalogue')
+        self.assertEqual(values['PGHOST'], 'database.test')
+        self.assertEqual(values['PGSSLMODE'], 'verify-full')
+        self.assertEqual(values['PGPASSWORD'], 'dummy')
+        self.assertNotIn('dummy', str(run.call_args.args))
