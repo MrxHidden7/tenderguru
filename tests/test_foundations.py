@@ -116,6 +116,10 @@ class RegistryApiTests(unittest.TestCase):
         self.assertGreaterEqual(len(self.client.get('/api/categories').json()), 38)
         sources = self.client.get('/api/sources').json()
         self.assertEqual(sources['summary']['sources'], len(sources['sources']))
+        coverage = self.client.get('/api/sources/coverage')
+        self.assertEqual(coverage.status_code, 200)
+        self.assertEqual(coverage.json()['document_rows'], 252)
+        self.assertFalse(coverage.json()['complete'])
 
     def test_budget_endpoint(self):
         body = self.client.get('/api/budget?emd=20000').json()

@@ -91,6 +91,8 @@ def initialize():
             module.initialize(db)
         from .notifications import initialize_notifications
         initialize_notifications(db)
+        from .source_fetch import initialize as initialize_collection
+        initialize_collection(db)
 
 def decorate(row):
     current = today()

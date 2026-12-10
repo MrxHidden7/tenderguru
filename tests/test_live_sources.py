@@ -126,6 +126,44 @@ class SyncTests(unittest.TestCase):
                 mock.patch('sys.argv', ['x']), mock.patch('builtins.print'):
             self.assertEqual(district_sources.main(), 0)  # every other district still works
 
+    def test_verification_on_a_later_page_preserves_processed_records(self):
+        from services.api import manage, source_access
+        before = self.tender_count()
+        result, requests = self.run_sync({
+            '': page(12, next_link='page/2/'),
+            'page/2/': b'<h1>Verify you are human</h1>',
+        })
+        self.assertEqual(len(requests), 2)
+        self.assertEqual(result['records'], 1)
+        self.assertEqual(result['error'], source_access.BLOCKED_MESSAGE)
+        self.assertEqual(self.tender_count(), before + 1)
+        with catalog.connect() as db:
+            self.assertEqual(manage.source_jobs(db, ['Birbhum'])[0]['state'], 'blocked')
+
+    def test_http_error_with_verification_is_distinguished_from_generic_denial(self):
+        from io import BytesIO
+        from urllib.error import HTTPError
+        from services.api import source_access
+        url = district_sources.SOURCES['Birbhum']
+        for content, expected in (
+            (b'<form><input name="captchaAnswer"></form>', source_access.BLOCKED_MESSAGE),
+            (b'<h1>Forbidden</h1>', 'HTTP Error 403: Forbidden'),
+        ):
+            opener = mock.Mock()
+            opener.open.side_effect = HTTPError(url, 403, 'Forbidden', {}, BytesIO(content))
+            with mock.patch.object(district_sources, 'build_opener', return_value=opener):
+                self.assertEqual(district_sources.sync('Birbhum')['error'], expected)
+
+    def test_document_verification_is_reported_without_retrying(self):
+        from services.api import ai, source_access
+        opener = mock.Mock()
+        opener.open.return_value = FakeResponse(b'<title>Human verification</title>')
+        with mock.patch.object(ai, 'build_opener', return_value=opener):
+            with self.assertRaises(ai.DocumentError) as raised:
+                ai.fetch_pdf('https://cdn.s3waas.gov.in/sample.pdf')
+        self.assertEqual(raised.exception.message, source_access.BLOCKED_MESSAGE)
+        opener.open.assert_called_once()
+
     def test_repeating_a_sync_does_not_duplicate_tenders(self):
         pages = {'': page(1, 2)}
         before = self.tender_count()

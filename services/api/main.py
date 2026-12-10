@@ -188,6 +188,11 @@ def source_registry():
     return {'summary': coverage_summary(), 'sources': SOURCES}
 
 
+@app.get('/api/sources/coverage')
+def source_coverage():
+    return registry.source_coverage()
+
+
 @app.get('/api/budget')
 def budget_preview(official: Decimal | None = None, emd: Decimal | None = None,
                    emd_percentage: Decimal | None = None,
@@ -212,7 +217,7 @@ def fast_json(function):
 @app.get('/api/tenders')
 @fast_json
 def tenders(request: Request, q: str = '', district: str = '', department: str = '', category: str = '',
-            status: Literal['', 'Open', 'Upcoming', 'Closed', 'Cancellation notice', 'Corrigendum', 'Award notice'] = '', saved: bool = False,
+            status: Literal['', 'Active tenders', 'Live corrigenda', 'Open', 'Upcoming', 'Closed', 'Cancellation notice', 'Corrigendum', 'Award notice'] = '', saved: bool = False,
             sort: Literal['closing', 'latest', 'relevance'] = 'closing',
             closes_from: date | None = None, closes_to: date | None = None,
             budget_min: Annotated[Decimal | None, Query(ge=0, le=10**15)] = None,
@@ -242,13 +247,18 @@ def tenders(request: Request, q: str = '', district: str = '', department: str =
             rows = [decorate(json.loads(row[0])) for row in records]
     else:
         rows = decorated_rows()
+    live_corrections = insight.live_corrigendum_ids(rows, current) if status == 'Live corrigenda' else set()
     terms = q.casefold().split()
     results = []
     for row in rows:
+        if status == 'Active tenders' and row['status'] not in ('Open', 'Upcoming'):
+            continue
+        if status == 'Live corrigenda' and row['id'] not in live_corrections:
+            continue
         if (districts and row['district'].casefold() not in districts
                 or departments and row['department'].casefold() not in departments
                 or category_slugs and not category_slugs.intersection(row.get('categories', []))
-                or status and row['status'] != status):
+                or status not in ('', 'Active tenders', 'Live corrigenda') and row['status'] != status):
             continue
         closes = date.fromisoformat(row['closes'])
         if (closes_from and closes < closes_from) or (closes_to and closes > closes_to):
@@ -302,7 +312,7 @@ def csv_cell(value):
 
 @app.get('/api/tenders.csv')
 def tenders_csv(request: Request, q: str = '', district: str = '', department: str = '', category: str = '',
-                status: Literal['', 'Open', 'Upcoming', 'Closed', 'Cancellation notice', 'Corrigendum', 'Award notice'] = '',
+                status: Literal['', 'Active tenders', 'Live corrigenda', 'Open', 'Upcoming', 'Closed', 'Cancellation notice', 'Corrigendum', 'Award notice'] = '',
                 saved: bool = False, sort: Literal['closing', 'latest', 'relevance'] = 'closing',
                 closes_from: date | None = None, closes_to: date | None = None,
                 budget_min: Annotated[Decimal | None, Query(ge=0, le=10**15)] = None,
@@ -564,8 +574,9 @@ def sources(request: Request):
         }.items()}
         runs = db.execute('SELECT district,checked_at,records,error FROM source_runs ORDER BY id DESC LIMIT 20').fetchall()
         logs = db.execute('SELECT kind, imported_at, records FROM import_log ORDER BY id DESC LIMIT 20').fetchall()
-    registry = json.loads((ROOT / 'data/sources.json').read_text(encoding='utf-8'))
-    return {'counts': counts, 'registry': registry,
+    source_rows = [{'name': row['name'], 'url': row.get('tender_listing_url') or row.get('base_url'),
+                    'method': row['connector_status'].replace('_', ' ')} for row in SOURCES]
+    return {'counts': counts, 'registry': source_rows,
             'syncs': [dict(district=d, checked_at=t, records=n, error=e) for d,t,n,e in runs],
             'imports': [dict(kind=kind, imported_at=timestamp, records=count)
                                          for kind, timestamp, count in logs]}
@@ -1402,6 +1413,25 @@ def admin_source_jobs(request: Request):
     operator(request)
     with connect() as db:
         return {'districts': manage.source_jobs(db, sorted(SYNC_SOURCES)), 'running': _sync_lock.locked()}
+
+
+@app.get('/api/admin/source-collection')
+def admin_source_collection(request: Request):
+    operator(request)
+    from .source_fetch import overview
+    with connect() as db:
+        return overview(db)
+
+
+@app.get('/api/admin/source-intake')
+def admin_source_intake(request: Request, offset: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100)):
+    operator(request)
+    with connect() as db:
+        cursor = db.execute('SELECT * FROM collection_intake WHERE state<>? ORDER BY last_seen DESC,id LIMIT ? OFFSET ?',
+                            ('imported', limit, offset))
+        records = [dict(zip([col[0] for col in cursor.description], row)) for row in cursor]
+        count = db.execute('SELECT COUNT(*) FROM collection_intake WHERE state<>?', ('imported',)).fetchone()[0]
+    return {'records': records, 'total': count, 'next_offset': offset + limit if offset + limit < count else None}
 
 
 @app.post('/api/admin/source-jobs/{district}/run', status_code=202)

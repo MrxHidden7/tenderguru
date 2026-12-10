@@ -74,6 +74,31 @@ def similar(target, rows, today, limit=5):
     return [{'tender': row, 'why': why} for *_, row, why in found[:limit]]
 
 
+def live_corrigendum_ids(rows, today):
+    """Track active listings and corrigenda of a uniquely identified open parent."""
+    day = today.isoformat()
+    parents = {}
+    for row in rows:
+        reference = re.sub(r'\W+', '', (row.get('reference') or '').casefold())
+        if reference and row.get('notice_type', 'Tender notice') == 'Tender notice':
+            parents.setdefault((row['district'], reference), []).append(row)
+
+    active = set()
+    for row in rows:
+        if row.get('notice_type') != 'Corrigendum' or row['opens'] > day:
+            continue
+        reference = re.sub(r'\W+', '', (row.get('reference') or '').casefold())
+        found = parents.get((row['district'], reference), [])
+        if len(found) == 1:
+            parent = found[0]
+            is_live = parent['opens'] <= day <= parent['closes']
+        else:
+            is_live = day <= row['closes']
+        if is_live:
+            active.add(row['id'])
+    return active
+
+
 def corrigenda(target, rows, limit=10):
     """Corrigendum notices that belong to this tender: same district and the same reference, or a mostly shared title."""
     own_ref = re.sub(r'\W+', '', (target.get('reference') or '').casefold())

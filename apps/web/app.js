@@ -568,7 +568,11 @@ function tenderDetail(tender) {
   article.append(aiPanel(tender), corrigendaPanel(tender), changesPanel(tender), similarPanel(tender));
   if (account) article.append(teamSharePanel(tender), link('Attach a document to this tender', '/workspace?tender=' + encodeURIComponent(tender.id) + '#vault'));
   const sources = node('div', null, 'links');
-  sources.append(link(tender.district + ' District source listing', tender.source));
+  sources.append(link(tender.source_id && tender.authority ? tender.authority + ' source listing' :
+    tender.district + ' District source listing', tender.source));
+  for (const url of [...new Set(tender.source_links || [])]) {
+    if (url !== tender.source) sources.append(link('Additional official source', url));
+  }
   article.append(section('Source', sources, node('p', 'Snapshot checked ' + dateText(tender.checked) + '. Confirm submission times and changes in the official notice.', 'meta')));
   return article;
 }
@@ -612,6 +616,7 @@ async function load() {
   el('heading').textContent = {saved:'Saved tenders', browse:'Tender notices', deadlines:'Saved tenders closing within 7 days'}[currentTab];
   const params = currentTab === 'saved' ? new URLSearchParams({saved:'true'}) : new URLSearchParams(new FormData(el('filters')));
   for (const [key, value] of [...params]) if (!value) params.delete(key);
+  if (currentTab === 'browse' && params.get('status') === 'Live corrigenda') el('heading').textContent = 'Live corrigenda';
   el('count').textContent = 'Loading…';
   syncQuick();
   if (!el('results').childElementCount) el('results').replaceChildren(...Array.from({length: 4}, () => node('div', null, 'skeleton')));
@@ -784,7 +789,7 @@ for (const chip of quickChips) chip.addEventListener('click', () => {
   const field = el('filters').elements[chip.dataset.field];
   const on = chip.getAttribute('aria-pressed') === 'true';
   if (field.type === 'checkbox') field.checked = !on;
-  else field.value = on ? '' : chip.dataset.value;
+  else field.value = on ? (chip.dataset.field === 'status' ? 'Active tenders' : '') : chip.dataset.value;
   load();
 });
 el('filters').addEventListener('change', event => { if (event.target.matches('select, input[type=checkbox]')) load(); });
@@ -795,7 +800,7 @@ el('filter-toggle').addEventListener('click', () => {
 syncQuick();
 if (!activePage && !detailId && !contractorId) api('/analytics').then(data => {
   const totals = data.totals, list = el('hero-stats');
-  list.replaceChildren(...[[totals.open, 'open tenders'], [totals.closing_in_7_days, 'close this week'], [totals.districts_with_open_tenders, 'districts']]
+  list.replaceChildren(...[[totals.open, 'indexed open tenders'], [totals.closing_in_7_days, 'close this week'], [totals.districts_with_open_tenders, 'districts']]
     .map(([count, label]) => { const item = node('li'); item.append(node('strong', String(count)), label); return item; }));
   list.hidden = false;
 }).catch(() => {});
@@ -1163,7 +1168,8 @@ async function loadAdmin(message = '') {
       result.counts.awards + ' published awards'].filter(Boolean).join(' · ');
     el('source-registry').replaceChildren(...result.registry.map(source => {
       const item = node('li');
-      item.append(link(source.name, source.url), document.createTextNode(' · ' + source.method));
+      item.append(source.url ? link(source.name, source.url) : node('span', source.name),
+        document.createTextNode(' · ' + source.method));
       return item;
     }));
     el('source-runs').replaceChildren(...(result.syncs.length ? result.syncs.map(run =>
@@ -1705,6 +1711,30 @@ function teamSharePanel(tender) {
 }
 
 async function loadAdminOps() {
+  const collection = await api('/admin/source-collection');
+  const names = Object.fromEntries((await api('/sources')).sources.map(source => [source.id, source.name]));
+  el('source-collection-note').textContent = collection.sources.length + ' source checks recorded · ' +
+    (collection.intake.extraction_required || 0) + ' documents need metadata extraction.';
+  el('source-collection-results').replaceChildren(...collection.sources.map(source =>
+    node('li', (names[source.source_id] || source.source_id) + ' · ' + source.state.replaceAll('_', ' ') + ' · ' +
+      source.imported + ' notices parsed · ' + source.pending + ' pages queued · ' + source.detail)));
+  el('source-intake-results').replaceChildren();
+  async function loadIntake(offset = 0) {
+    const intake = await api('/admin/source-intake?offset=' + offset);
+    el('source-intake-results').append(...intake.records.map(item => {
+      const row = node('li', (names[item.source_id] || item.source_id) + ' · ');
+      row.append(link(item.title, item.document_url), document.createTextNode(' · needs extraction'));
+      return row;
+    }));
+    el('source-intake-more').hidden = intake.next_offset === null;
+    el('source-intake-more').onclick = attempt(() => loadIntake(intake.next_offset));
+  }
+  await loadIntake();
+  const coverage = await api('/sources/coverage');
+  el('source-coverage-note').textContent = coverage.document_rows + ' directory entries tracked. ' + coverage.note;
+  el('source-coverage-gaps').replaceChildren(...coverage.requirements.map(item =>
+    node('li', item.group + ' · ' + item.name + ' · ' + item.status.replaceAll('_', ' ') + ' · ' + item.route)),
+    ...coverage.additional_requirements.map(item => node('li', item.text + ' · review required')));
   const [users, jobs, hidden, merges, duplicates, copies] = await Promise.all([api('/admin/users'), api('/admin/source-jobs'),
     api('/admin/hidden-tenders'), api('/admin/contractor-merges'), api('/admin/contractor-duplicates'), api('/admin/tender-duplicates')]);
   const again = async () => { await loadAdminOps(); };
@@ -1729,8 +1759,8 @@ async function loadAdminOps() {
     button('Run now', attempt(async () => { await sendJSON('/admin/source-jobs/' + encodeURIComponent(job.district) + '/run', 'POST'); announce('Sync started for ' + job.district + '. Refresh in a minute.'); })))));
   el('hidden-tenders').replaceChildren(...(hidden.length ? hidden.map(item => opsItem(item.title + ' (' + item.id + ') · ' + item.reason,
     button('Show again', attempt(async () => { await sendJSON('/admin/tenders/' + encodeURIComponent(item.id) + '/hidden', 'DELETE'); await again(); })))) : [node('li', 'No tenders are hidden.')]));
-  const names = Object.fromEntries(merges.map(m => [m.alias, m.target]));
-  el('merge-candidates').replaceChildren(...(duplicates.length ? duplicates.filter(pair => !names[pair.a] && !names[pair.b]).map(pair => opsItem(pair.a + ' and ' + pair.b + ' · similarity ' + pair.similarity,
+  const mergeNames = Object.fromEntries(merges.map(m => [m.alias, m.target]));
+  el('merge-candidates').replaceChildren(...(duplicates.length ? duplicates.filter(pair => !mergeNames[pair.a] && !mergeNames[pair.b]).map(pair => opsItem(pair.a + ' and ' + pair.b + ' · similarity ' + pair.similarity,
     button('Merge ' + pair.b + ' into ' + pair.a, attempt(async () => { await sendJSON('/admin/contractor-merges', 'POST', {alias: pair.b, target: pair.a}); await again(); })),
     button('Merge ' + pair.a + ' into ' + pair.b, attempt(async () => { await sendJSON('/admin/contractor-merges', 'POST', {alias: pair.a, target: pair.b}); await again(); })))) : [node('li', 'No similar names to review.')]));
   el('merge-list').replaceChildren(...(merges.length ? merges.map(m => opsItem(m.alias + ' → ' + m.target,

@@ -22,7 +22,7 @@ from pathlib import Path
 from . import accounts, backup
 from .catalog import connect, initialize
 
-SYNC_MAX_HOURS = 18        # the sync timer runs every 6 hours
+SYNC_MAX_HOURS = 3         # alert after three hourly intervals
 BACKUP_MAX_HOURS = 36      # the backup timer runs nightly
 DISK_MIN_FREE = 0.10
 REPEAT_SECONDS = 24 * 3600

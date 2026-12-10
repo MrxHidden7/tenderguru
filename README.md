@@ -1,6 +1,6 @@
 # TenderGuru
 
-TenderGuru is a runnable local procurement web application with a FastAPI API and a persistent SQLite catalogue. This initial implementation covers seven real Bankura tender notices from the official listing checked on 9 December 2026.
+TenderGuru is a procurement web application with a FastAPI API and a persistent SQLite catalogue. It includes 18 district connectors, a registry expanded from the supplied West Bengal source directory, and an hourly public-source discovery worker. The bundled seed is a Bankura snapshot; running collectors adds source-backed notices. Full West Bengal coverage is not yet complete: unresolved publication URLs, protected portals and unsupported layouts remain visible in Admin.
 
 ## Run locally
 
@@ -15,7 +15,7 @@ python -m uvicorn services.api.main:app --host 127.0.0.1 --port 8000
 
 Open [TenderGuru](http://127.0.0.1:8000/) or [API documentation](http://127.0.0.1:8000/docs). The first start seeds the official snapshot. Create a local account with a password of at least 12 characters to save notices. There are no paid features.
 
-Set `TENDERGURU_DB` to use a different database path. `TENDERGURU_ORIGIN` can set an explicit allowed request origin. `TENDERGURU_SECURE_COOKIE=1` sets the Secure attribute for HTTPS sessions. For publicly shareable URLs, the instance must have a publicly reachable HTTPS origin. This local implementation has no email verification, password recovery, or login rate limiting and should be run locally.
+Set `TENDERGURU_DB` to use a different database path. `TENDERGURU_ORIGIN` can set an explicit allowed request origin. `TENDERGURU_SECURE_COOKIE=1` sets the Secure attribute for HTTPS sessions. Public sharing requires a publicly reachable HTTPS origin. Configure production email, origin and cookies as described in `docs/aws-deployment.md`.
 
 The included Dockerfile can package the local app. Mount a persistent volume at `/data` to keep the database between container replacements. The Docker image has not been built in this workspace.
 
@@ -23,7 +23,7 @@ The included Dockerfile can package the local app. Mount a persistent volume at 
 
 - [Bankura District tender listing](https://bankura.gov.in/notice_category/tenders/) supplies the seed records and official PDF links.
 - The displayed status is inferred from the listing's date range in Indian Standard Time. Check the official PDF for precise deadlines. Financial values embedded in PDFs have not been indexed.
-- Department labels on seed rows are broad classifications of the issuing authorities. The 54 department names come from the specification. The [state department directory](https://wb.gov.in/government-departments-page.aspx) is the reconciliation source. The district filter includes 23 names. The dataset currently covers Bankura.
+- Department labels on seed rows are broad classifications of the issuing authorities. The 54 department names come from the specification. The [state department directory](https://wb.gov.in/government-departments-page.aspx) is the reconciliation source. The district filter includes 23 names. Bundled records cover Bankura; fetched coverage depends on successful collection runs and is shown in Admin.
 - An operator can import an authorized local capture of the Bankura listing with `python -m services.api.import_bankura notices.html --checked 2026-12-09`. The adapter validates the table and document links before writing. PDF document IDs allow repeated imports to update the same notices. Imports preserve records absent from the new capture because absence alone does not establish cancellation.
 
 ## Tests
@@ -76,10 +76,53 @@ Use a device-reachable API origin. Android development can use a compatible Expo
 
 The [deployment guide](docs/aws-deployment.md) covers the GitHub verification workflow, CloudFormation parameters, S3 release artifact, HTTPS, and database backups.
 
-The application supports one-pass checks for Bankura, Birbhum, Howrah and Purulia public district listings. Run `python -m services.api.district_sources` or use the optional AWS timer. These adapters check the first listing page. They record failures and preserve earlier records. GeM, state procurement portal sessions, and archive pagination require additional connectors.
+The application has 18 district listing connectors. `python -m services.api.all_sources` runs those connectors and then public-source discovery across the expanded registry; Compose and the AWS timer schedule this worker hourly. District adapters follow published listing pagination up to 20 pages. Discovery resumes its saved queue on later passes. Failures preserve earlier records. Protected portals, unsupported layouts and exhaustive archive traversal still require dedicated integration work.
 
 Tender search supports optional listing deadline bounds and official, estimated, or undisclosed budget filters. The **Deadlines** tab shows saved notices closing within seven days. A tender detail page can download an iCalendar event and request Claude analysis of the official source PDF when the provider is configured.
 
 ### Automatic tender fetching
 
-The Compose deployment starts a separate fetcher on launch. It synchronizes the four configured district listings, then waits six hours before its next pass. The AWS template enables its startup fetch and six-hour timer by default on new instances. Each adapter follows published next-page links within the source listing, up to 20 pages per district per pass. Administrators can see counts and errors under Source management. Existing EC2 installations need the updated image and timer installed to adopt these changes.
+The Compose deployment starts a separate fetcher on launch. It synchronizes the configured district listings, then starts the next pass 60 minutes after the prior start when the run finishes within an hour. The AWS template enables its startup fetch and hourly timer by default on new instances. Each adapter follows published next-page links within the source listing, up to 20 pages per district per pass. Administrators can see counts and errors under Source management. Existing EC2 installations need the updated image and timer installed to adopt these changes.
+
+### Active tenders and corrigenda
+
+Browse opens on Active tenders and drops closed tenders automatically based on the listing dates in Asia/Kolkata. Choose Closed or All notices and archive for historical records. Live corrigenda use a uniquely matched tender reference in the same district when available and otherwise use the corrigendum listing dates. Confirm revised deadlines against the official document.
+
+If a scheduled listing check encounters a human-verification page, Admin → District sources shows the source as blocked. Existing notices stay visible and the rest of the scheduled run continues. Official PDF requests report verification separately from a missing or invalid PDF. Protected sources require an authorized feed for unattended access.
+
+### Source directory coverage
+
+The supplied West Bengal source directory is preserved in `data/source_requirements.json`.
+All 252 table entries, municipality names, multi-domain entries and 58 prose paragraphs
+are traced by `/api/sources/coverage` and shown in Admin under Full source coverage.
+The runtime registry includes 420 source records: 18 existing district connectors and
+402 pending source or discovery records. Seed URLs are not verified tender endpoints.
+The hourly worker now runs `services.api.all_sources`: existing district connectors,
+then bounded discovery of registered public authority websites. It follows published
+procurement links, persists a resumable page queue, and saves document links and evidence
+to an intake queue. A general table extractor imports only rows with a supported title,
+explicit publication and closing dates, a known district, and an official PDF link.
+Other documents remain in intake; they are not counted as live tender records.
+
+Admin shows access errors, verification gates, unresolved authorities, remaining pages
+and documents awaiting extraction. `/api/admin/source-intake` supports pagination.
+PDF analysis accepts the registered authority hosts as well as the existing official
+S3WaaS document hosts, retaining HTTPS, size, signature and redirect restrictions.
+`python -m services.api.source_fetch --probe` checks access without importing records.
+
+Discovery respects robots.txt and per-host delays, validates destinations, limits
+response size and page depth, and continues after individual source failures. Runs are
+serialized per host; the scheduled worker also prevents overlapping full passes through
+a shared-volume lock. At most 12 pages per source are processed in a pass, with a
+500-page frontier limit and three discovery levels; this is not exhaustive portal
+pagination. A dedicated connector is still required for unsupported portal layouts,
+JavaScript/API search, protected sources, archive completeness, and sources without URLs.
+Full coverage remains incomplete until each source has a tested connector or shared
+portal mapping and current LGD/subordinate-office directories have been reconciled.
+Supporting datasets and newspapers are tracked separately from tender publishers.
+
+The development access audit and bounded collection results are recorded in
+[`docs/source-validation-2026-12-10.json`](docs/source-validation-2026-12-10.json).
+These are development observations, not the live AWS catalogue or an assertion
+of complete coverage. The pass imported 50 distinct notice records and recorded
+5,807 distinct potential document links; 5,782 still required metadata extraction.
