@@ -1,9 +1,9 @@
 [Unit]
-Description=Schedule TenderGuru district source checks every six hours
+Description=Schedule TenderGuru source collection every hour
 
 [Timer]
-OnCalendar=*-*-* 00/6:00:00
-RandomizedDelaySec=10m
+OnCalendar=hourly
+AccuracySec=1min
 Persistent=true
 
 [Install]

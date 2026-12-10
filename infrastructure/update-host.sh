@@ -9,7 +9,7 @@
 # Options (environment variables):
 #   REPO=owner/name   GitHub repository to deploy from (default MrxHidden7/tenderguru; must be public)
 #   REF=main          branch to deploy
-#   ENABLE_SYNC=1     also install and start the 6-hourly district sync timer
+#   ENABLE_SYNC=1     also install and start the hourly district sync timer
 set -euo pipefail
 
 REPO=${REPO:-MrxHidden7/tenderguru}
