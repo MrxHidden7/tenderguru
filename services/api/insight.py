@@ -74,6 +74,23 @@ def similar(target, rows, today, limit=5):
     return [{'tender': row, 'why': why} for *_, row, why in found[:limit]]
 
 
+def corrigenda(target, rows, limit=10):
+    """Corrigendum notices that belong to this tender: same district and the same reference, or a mostly shared title."""
+    own_ref = re.sub(r'\W+', '', (target.get('reference') or '').casefold())
+    mine = set(tokens(target.get('title')))
+    found = []
+    for row in rows:
+        if row['id'] == target['id'] or row.get('notice_type') != 'Corrigendum' or row['district'] != target['district']:
+            continue
+        ref = re.sub(r'\W+', '', (row.get('reference') or '').casefold())
+        theirs = set(tokens(row.get('title')))
+        overlap = len(mine & theirs) / len(mine | theirs) if mine | theirs else 0
+        if (own_ref and ref and own_ref == ref) or overlap >= 0.5:
+            found.append(row)
+    found.sort(key=lambda r: (r['opens'], r['id']), reverse=True)
+    return found[:limit]
+
+
 def money(row):
     budget = row['budget']
     return f"{budget['label']} · ₹{int(float(budget['amount'])):,}" if budget.get('amount') else budget['label']
