@@ -186,6 +186,24 @@ class OperatorToolTests(Base):
         self.make_operator(self.boss_id)
         self.member, self.member_id = self.person('member@example.test')
 
+    def test_collection_evidence_is_operator_only_and_intake_is_paginated(self):
+        from services.api import source_fetch
+        source_fetch.save_status('example', source_fetch.stamp(), 'http_error', 'HTTP 503', 0, 0, 0)
+        with connect() as db:
+            db.executemany('INSERT INTO collection_intake VALUES (?,?,?,?,?,?,?,?,?)',
+                           [(str(i), 'example', 'https://example.gov.in/tender.pdf', 'https://example.gov.in',
+                             'Tender notice', 'Evidence', source_fetch.stamp(), source_fetch.stamp(), 'extraction_required')
+                            for i in range(3)])
+        for path in ('/api/admin/source-collection', '/api/admin/source-intake'):
+            self.assertEqual(self.member.get(path).status_code, 403)
+        results = self.boss.get('/api/admin/source-collection').json()
+        self.assertEqual(results['sources'][0]['state'], 'http_error')
+        self.assertEqual(results['intake']['extraction_required'], 3)
+        first = self.boss.get('/api/admin/source-intake?limit=2').json()
+        self.assertEqual((len(first['records']), first['total'], first['next_offset']), (2, 3, 2))
+        second = self.boss.get('/api/admin/source-intake?limit=2&offset=2').json()
+        self.assertEqual((len(second['records']), second['next_offset']), (1, None))
+
     def test_user_overview_and_operator_changes(self):
         users = {u['email']: u for u in self.boss.get('/api/admin/users').json()}
         self.assertTrue(users['boss@example.test']['operator'])

@@ -123,6 +123,10 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(dept['awards_loaded'], 12)
         coverage, _ = chat.run_tool('get_source_coverage', {})
         self.assertIn('not_integrated', coverage['by_status'])
+        self.assertLessEqual(len(coverage['sources']), 20)
+        following, error = chat.run_tool('get_source_coverage', {'offset': coverage['next_offset']})
+        self.assertFalse(error)
+        self.assertEqual(following['offset'], coverage['next_offset'])
 
     def test_award_evidence_and_history(self):
         evidence, error = chat.run_tool('retrieve_award_evidence', {'award_id': 'pwd-bankura-00'})
