@@ -1,0 +1,1164 @@
+{
+ "checked": "2026-12-10",
+ "network": "development machine, with the collector client and the Mozilla root list the server uses",
+ "summary": {
+  "working": 149,
+  "unreachable": 44,
+  "working_after_fix": 37,
+  "robots_unavailable": 19,
+  "licensed_access": 11,
+  "robots_disallowed": 10,
+  "http_error": 5,
+  "redirect_review": 4,
+  "authorised_feed_required": 3,
+  "compromised_domain": 2,
+  "human_verification": 1,
+  "response_too_large": 1
+ },
+ "results": {
+  "https://tenders.wb.gov.in/nicgep/app": {
+   "state": "authorised_feed_required",
+   "detail": "The Active Tenders list shows results only after a CAPTCHA is solved, and plain page requests return a session-expired page. An authorised data feed from NIC or the Finance Department is needed."
+  },
+  "https://wbtenders.gov.in": {
+   "state": "authorised_feed_required",
+   "detail": "Public listing pages return a session-expired page to automated requests. An authorised data feed is needed."
+  },
+  "https://wb.gov.in/government-tender.aspx": {
+   "state": "working",
+   "detail": "tender page found: https://wb.gov.in/government-tender.aspx"
+  },
+  "https://bidplus.gem.gov.in/all-bids": {
+   "state": "unreachable",
+   "detail": "network:RemoteDisconnected('Remote end closed connection without response')"
+  },
+  "https://eprocure.gov.in/eprocure/app": {
+   "state": "human_verification",
+   "detail": "Blocked by CAPTCHA or human verification. An authorized source feed is required."
+  },
+  "https://eprocure.gov.in/epublish/app": {
+   "state": "http_error",
+   "detail": "HTTP 500 from source"
+  },
+  "https://ireps.gov.in": {
+   "state": "robots_disallowed",
+   "detail": "Source robots.txt excludes this path"
+  },
+  "https://pmgsytenders.gov.in": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://coalindiatenders.nic.in": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://iocletenders.nic.in": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://mstcecommerce.com": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://eauction.gov.in": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://alipurduar.gov.in": {
+   "state": "working",
+   "detail": "district connector: 5 notices on the first page"
+  },
+  "https://bankura.gov.in": {
+   "state": "working",
+   "detail": "district connector: 10 notices on the first page"
+  },
+  "https://birbhum.gov.in": {
+   "state": "working",
+   "detail": "district connector: 10 notices on the first page"
+  },
+  "https://coochbehar.gov.in": {
+   "state": "working",
+   "detail": "district connector: 10 notices on the first page"
+  },
+  "https://ddinajpur.nic.in": {
+   "state": "working",
+   "detail": "district connector: 9 notices on the first page"
+  },
+  "https://darjeeling.gov.in": {
+   "state": "working",
+   "detail": "district connector: 12 notices on the first page"
+  },
+  "https://hooghly.nic.in": {
+   "state": "working",
+   "detail": "district connector: 6 notices on the first page"
+  },
+  "https://howrah.gov.in": {
+   "state": "working",
+   "detail": "district connector: 7 notices on the first page"
+  },
+  "https://jalpaiguri.gov.in": {
+   "state": "working",
+   "detail": "district connector: 2 notices on the first page"
+  },
+  "https://jhargram.gov.in": {
+   "state": "working",
+   "detail": "district connector: 9 notices on the first page"
+  },
+  "https://kalimpong.gov.in": {
+   "state": "working",
+   "detail": "district connector: the site lists no notices today"
+  },
+  "https://kolkata.gov.in": {
+   "state": "unreachable",
+   "detail": "the domain no longer resolves"
+  },
+  "https://malda.gov.in": {
+   "state": "working",
+   "detail": "district connector: 12 notices on the first page"
+  },
+  "https://murshidabad.gov.in": {
+   "state": "working",
+   "detail": "district connector: 10 notices on the first page"
+  },
+  "https://nadia.gov.in": {
+   "state": "working",
+   "detail": "district connector: 11 notices on the first page"
+  },
+  "https://north24parganas.gov.in": {
+   "state": "working",
+   "detail": "district connector: 4 notices on the first page"
+  },
+  "https://paschimbardhaman.gov.in": {
+   "state": "working",
+   "detail": "district connector: 2 notices on the first page"
+  },
+  "https://paschimmedinipur.gov.in": {
+   "state": "working",
+   "detail": "district connector: 13 notices on the first page"
+  },
+  "https://purbabardhaman.nic.in": {
+   "state": "unreachable",
+   "detail": "no response within 12 seconds"
+  },
+  "https://purbamedinipur.gov.in": {
+   "state": "working",
+   "detail": "district connector: 6 notices on the first page"
+  },
+  "https://purulia.gov.in": {
+   "state": "working",
+   "detail": "district connector: 9 notices on the first page"
+  },
+  "https://s24pgs.gov.in": {
+   "state": "working",
+   "detail": "district connector: 5 notices on the first page"
+  },
+  "https://uttardinajpur.gov.in": {
+   "state": "working",
+   "detail": "district connector: 6 notices on the first page"
+  },
+  "https://pwd.wb.gov.in": {
+   "state": "working_after_fix",
+   "detail": "fixed: server lacks secure renegotiation; page loads; no tender link on it"
+  },
+  "https://wbphed.gov.in": {
+   "state": "working_after_fix",
+   "detail": "fixed: site omits its intermediate certificate; tender page found: https://wbphed.gov.in/en/tenders"
+  },
+  "https://wbiwd.gov.in": {
+   "state": "unreachable",
+   "detail": "no response within 12 seconds"
+  },
+  "https://prd.wb.gov.in": {
+   "state": "working_after_fix",
+   "detail": "fixed: server lacks secure renegotiation; tender page found: https://prd.wb.gov.in/tenders/list"
+  },
+  "https://udma.wb.gov.in": {
+   "state": "working_after_fix",
+   "detail": "fixed: server lacks secure renegotiation; tender page found: https://udma.wb.gov.in/tender"
+  },
+  "https://wbhealth.gov.in": {
+   "state": "working_after_fix",
+   "detail": "fixed: certificate:Hostname mismatch, certificate is not valid for 'wbhealth.gov.in'.; address corrected to https://www.wbhealth.gov.in (only the www host serves the site); page loads; no tender link on it"
+  },
+  "https://matirkatha.net": {
+   "state": "unreachable",
+   "detail": "no response within 12 seconds"
+  },
+  "https://wbagrimarketing.gov.in": {
+   "state": "unreachable",
+   "detail": "the domain no longer resolves"
+  },
+  "https://ard.wb.gov.in": {
+   "state": "working_after_fix",
+   "detail": "fixed: server lacks secure renegotiation; page loads; no tender link on it"
+  },
+  "https://westbengalforest.gov.in": {
+   "state": "unreachable",
+   "detail": "no response within 12 seconds"
+  },
+  "https://finance.wb.gov.in": {
+   "state": "working_after_fix",
+   "detail": "fixed: server lacks secure renegotiation; 1 tender documents linked"
+  },
+  "https://food.wb.gov.in": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://wbhousing.gov.in": {
+   "state": "unreachable",
+   "detail": "no response within 12 seconds"
+  },
+  "https://transport.wb.gov.in": {
+   "state": "robots_disallowed",
+   "detail": "Source robots.txt excludes this path"
+  },
+  "https://wbtourism.gov.in": {
+   "state": "working_after_fix",
+   "detail": "fixed: server lacks secure renegotiation; tender page found: https://wbtourism.gov.in/home/tender"
+  },
+  "https://banglarshiksha.gov.in": {
+   "state": "unreachable",
+   "detail": "no response within 12 seconds"
+  },
+  "https://wbhed.gov.in": {
+   "state": "unreachable",
+   "detail": "no response within 12 seconds"
+  },
+  "https://sctvesd.wb.gov.in": {
+   "state": "working_after_fix",
+   "detail": "fixed: server lacks secure renegotiation; page loads; no tender link on it"
+  },
+  "https://wblabour.gov.in": {
+   "state": "unreachable",
+   "detail": "no response within 12 seconds"
+  },
+  "https://banglarbhumi.gov.in": {
+   "state": "working_after_fix",
+   "detail": "fixed: server lacks secure renegotiation; page loads; no tender link on it"
+  },
+  "https://home.wb.gov.in": {
+   "state": "working_after_fix",
+   "detail": "fixed: server lacks secure renegotiation; tender page found: https://home.wb.gov.in/tender"
+  },
+  "https://wbdmd.gov.in": {
+   "state": "unreachable",
+   "detail": "no response within 12 seconds"
+  },
+  "https://lgdirectory.gov.in": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://prd.wb.gov.in/tenders/list": {
+   "state": "working_after_fix",
+   "detail": "fixed: server lacks secure renegotiation; tender page found: https://prd.wb.gov.in/tenders/list"
+  },
+  "https://egramswaraj.gov.in": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://nrega.nic.in": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://pmgsy.nic.in": {
+   "state": "unreachable",
+   "detail": "no response within 12 seconds"
+  },
+  "https://omms.nic.in": {
+   "state": "unreachable",
+   "detail": "the domain no longer resolves"
+  },
+  "https://kmcgov.in": {
+   "state": "unreachable",
+   "detail": "the server closes the connection"
+  },
+  "https://myhmc.in": {
+   "state": "robots_unavailable",
+   "detail": "HTTP 403 from source"
+  },
+  "https://bmcwbgov.in": {
+   "state": "working",
+   "detail": "tender page found: https://bmcwbgov.in/index.php/important-links/tender"
+  },
+  "https://asansolmunicipalcorporation.org": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://durgapurmunicipalcorporation.org": {
+   "state": "working",
+   "detail": "tender page found: https://durgapurmunicipalcorporation.org/tender.php"
+  },
+  "https://siligurismc.in": {
+   "state": "working",
+   "detail": "tender page found: https://www.siligurismc.in/tender.php"
+  },
+  "https://udma.wb.gov.in/public/tender": {
+   "state": "http_error",
+   "detail": "HTTP 404 from source"
+  },
+  "https://kmda.wb.gov.in": {
+   "state": "working_after_fix",
+   "detail": "fixed: server lacks secure renegotiation; tender page found: https://kmda.wb.gov.in/main/active_tenders"
+  },
+  "https://wbhidcoltd.com": {
+   "state": "working",
+   "detail": "tender page found: https://www.wbhidcoltd.com/tender"
+  },
+  "https://nkdamar.org": {
+   "state": "working",
+   "detail": "tender page found: https://nkdamar.org/tender/new"
+  },
+  "https://addaonline.in": {
+   "state": "working",
+   "detail": "tender page found: https://addaonline.in/tenders/about-etendering/"
+  },
+  "https://hda.gov.in": {
+   "state": "working",
+   "detail": "tender page found: https://hda.gov.in/tender"
+  },
+  "https://sjda.org": {
+   "state": "working",
+   "detail": "tender page found: https://sjda.org/Tender/0"
+  },
+  "https://dsda.org.in": {
+   "state": "working",
+   "detail": "tender page found: https://dsda.org.in/current-tenders"
+  },
+  "https://hrbc.in": {
+   "state": "compromised_domain",
+   "detail": "The domain now redirects to an unrelated proxy site. Never crawl or link it; find the Commissioners' current site through the parent department."
+  },
+  "https://wbsedcl.in": {
+   "state": "robots_unavailable",
+   "detail": "HTTP 403 from source"
+  },
+  "https://wbsetcl.in": {
+   "state": "working",
+   "detail": "tender page found: https://wbsetcl.in/tender.php"
+  },
+  "https://wbpdcl.co.in": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://dpl.net.in": {
+   "state": "working",
+   "detail": "tender page found: https://dpl.net.in/tender-details/eyJpdiI6IjZka01Ba1htWE4ycmdUT0huTzZzVmc9PSIsInZhbHVlIjoiaVhhQ2dtaXpTVjEySEd6TDFoQkFzQT09IiwibWFjIjoiZDFkNGEzMjY5ZGNiMDNlZTJjODVlZGExNTVkYTI3MDNmNGY"
+  },
+  "https://wbreda.org": {
+   "state": "working",
+   "detail": "tender page found: https://www.wbreda.org/category/tenders-archive/"
+  },
+  "https://wberc.gov.in": {
+   "state": "robots_unavailable",
+   "detail": "HTTP 403 from source"
+  },
+  "https://wbsldc.in": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://dvc.gov.in": {
+   "state": "robots_disallowed",
+   "detail": "Source robots.txt excludes this path"
+  },
+  "https://ntpc.co.in": {
+   "state": "robots_unavailable",
+   "detail": "HTTP 403 from source"
+  },
+  "https://powergrid.in": {
+   "state": "redirect_review",
+   "detail": "Redirect or page link leaves the registered source host"
+  },
+  "https://wbidc.com": {
+   "state": "working",
+   "detail": "tender page found: https://wbidc.com/home/tenders-and-notices"
+  },
+  "https://wbiidc.org": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://wbsidcl.in": {
+   "state": "working",
+   "detail": "tender page found: https://www.wbsidcl.in/others/downloads/tenders/engineering-tenders"
+  },
+  "https://wbmdtc.com": {
+   "state": "unreachable",
+   "detail": "the domain no longer resolves"
+  },
+  "https://webel.in": {
+   "state": "working_after_fix",
+   "detail": "fixed: server lacks secure renegotiation; tender page found: https://webel.in/tenders"
+  },
+  "https://wbfdc.com": {
+   "state": "working",
+   "detail": "tender page found: https://wbfdc.com/tender.php"
+  },
+  "https://wbsamb.com": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://wbsfdc.com": {
+   "state": "unreachable",
+   "detail": "site certificate is invalid: Hostname mismatch, certificate is not valid for 'wbsfdc.com'."
+  },
+  "https://wbstcb.com": {
+   "state": "working",
+   "detail": "address corrected to https://wbstcb.bank.in (wbstcb.com redirects to wbstcb.bank.in); tender page found: https://wbstcb.bank.in/tenders"
+  },
+  "https://wbkvib.org.in": {
+   "state": "working",
+   "detail": "tender page found: https://wbkvib.org.in/khadi/index.php/homepage/notices-tenders.html"
+  },
+  "https://wbfconline.com": {
+   "state": "unreachable",
+   "detail": "the domain no longer resolves"
+  },
+  "https://wbtdcl.com": {
+   "state": "redirect_review",
+   "detail": "Redirect or page link leaves the registered source host"
+  },
+  "https://wbtc.co.in": {
+   "state": "unreachable",
+   "detail": "no response within 12 seconds"
+  },
+  "https://nbstc.in": {
+   "state": "working",
+   "detail": "tender page found: https://nbstc.in/tender.php"
+  },
+  "https://sbstc.co.in": {
+   "state": "unreachable",
+   "detail": "no response within 12 seconds"
+  },
+  "https://wbmsc.gov.in": {
+   "state": "working",
+   "detail": "tender page found: https://wbmsc.gov.in/tender.php"
+  },
+  "https://wbpcb.gov.in": {
+   "state": "working_after_fix",
+   "detail": "fixed: wrong or moved address; address corrected to https://www.wbpcb.gov.in (the bare domain has no DNS record; the www host answers); page loads; no tender link on it"
+  },
+  "https://wbbb.gov.in": {
+   "state": "unreachable",
+   "detail": "the domain no longer resolves"
+  },
+  "https://wbmdfc.org": {
+   "state": "robots_unavailable",
+   "detail": "HTTP 403 from source"
+  },
+  "https://bevco.wb.gov.in": {
+   "state": "working_after_fix",
+   "detail": "fixed: server lacks secure renegotiation; page loads; no tender link on it"
+  },
+  "https://nhm.gov.in": {
+   "state": "unreachable",
+   "detail": "no response within 12 seconds"
+  },
+  "https://swasthyasathi.gov.in": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://esic.gov.in": {
+   "state": "working",
+   "detail": "tender page found: https://esic.gov.in/tenders"
+  },
+  "https://aiimskalyani.edu.in": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://cnci.ac.in": {
+   "state": "unreachable",
+   "detail": "the server closes the connection"
+  },
+  "https://caluniv.ac.in": {
+   "state": "http_error",
+   "detail": "HTTP 307 from source"
+  },
+  "https://jadavpuruniversity.in": {
+   "state": "working_after_fix",
+   "detail": "fixed: site omits its intermediate certificate; page loads; no tender link on it"
+  },
+  "https://buruniv.ac.in": {
+   "state": "robots_unavailable",
+   "detail": "HTTP 403 from source"
+  },
+  "https://nbu.ac.in": {
+   "state": "unreachable",
+   "detail": "no response within 12 seconds"
+  },
+  "https://klyuniv.ac.in": {
+   "state": "working",
+   "detail": "tender page found: https://klyuniv.ac.in/tender/"
+  },
+  "https://vidyasagar.ac.in": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://rbu.ac.in": {
+   "state": "working",
+   "detail": "tender page found: https://rbu.ac.in/home/tender"
+  },
+  "https://wbsu.ac.in": {
+   "state": "robots_unavailable",
+   "detail": "HTTP 500 from source"
+  },
+  "https://bankurauniv.ac.in": {
+   "state": "working",
+   "detail": "5 tender documents linked"
+  },
+  "https://cbpbu.ac.in": {
+   "state": "working",
+   "detail": "tender page found: https://cbpbu.ac.in/tender-notice.php"
+  },
+  "https://skbu.ac.in": {
+   "state": "robots_disallowed",
+   "detail": "Source robots.txt excludes this path"
+  },
+  "https://ugb.ac.in": {
+   "state": "working",
+   "detail": "tender page found: https://ugb.ac.in/tender.php"
+  },
+  "https://knu.ac.in": {
+   "state": "working_after_fix",
+   "detail": "fixed: certificate:Hostname mismatch, certificate is not valid for 'knu.ac.in'.; address corrected to https://www.knu.ac.in (the certificate covers only the www host); tender page found: https://www.knu.ac.in/get-page-details-sub-category-i"
+  },
+  "https://presiuniv.ac.in": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://aliah.ac.in": {
+   "state": "working",
+   "detail": "tender page found: https://aliah.ac.in/tender.php"
+  },
+  "https://dhwu.ac.in": {
+   "state": "working",
+   "detail": "tender page found: https://dhwu.ac.in/tender.php"
+  },
+  "https://sanskritcollegeanduniversity.ac.in": {
+   "state": "working",
+   "detail": "tender page found: https://sanskritcollegeanduniversity.ac.in/tender.php"
+  },
+  "https://wbnsou.ac.in": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://makautwb.ac.in": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://wbuhs.ac.in": {
+   "state": "working",
+   "detail": "1 tender documents linked"
+  },
+  "https://bckv.edu.in": {
+   "state": "working",
+   "detail": "tender page found: https://bckv.edu.in/index.php/en/tenders-en"
+  },
+  "https://ubkv.ac.in": {
+   "state": "working",
+   "detail": "tender page found: https://www.ubkv.ac.in/tender/"
+  },
+  "https://nujs.edu": {
+   "state": "working",
+   "detail": "tender page found: https://www.nujs.edu/home/tenders/"
+  },
+  "https://raiganjuniversity.ac.in": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://wbbse.wb.gov.in": {
+   "state": "working_after_fix",
+   "detail": "fixed: server lacks secure renegotiation; page loads; no tender link on it"
+  },
+  "https://wbchse.wb.gov.in": {
+   "state": "working_after_fix",
+   "detail": "fixed: server lacks secure renegotiation; page loads; no tender link on it"
+  },
+  "https://wbbpe.org": {
+   "state": "compromised_domain",
+   "detail": "The domain now redirects to an unrelated gambling site. Never crawl or link it; find the Board's current site through the School Education department."
+  },
+  "https://wbbme.org": {
+   "state": "working",
+   "detail": "tender page found: https://wbbme.org/tender"
+  },
+  "https://wbcsconline.in": {
+   "state": "working",
+   "detail": "17 tender documents linked"
+  },
+  "https://westbengalssc.com": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://wbjeeb.nic.in": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://wbpolice.gov.in": {
+   "state": "working_after_fix",
+   "detail": "fixed: server lacks secure renegotiation; page loads; no tender link on it"
+  },
+  "https://kolkatapolice.gov.in": {
+   "state": "working_after_fix",
+   "detail": "fixed: server lacks secure renegotiation; tender page found: https://kolkatapolice.gov.in/tenders/"
+  },
+  "https://cidwestbengal.gov.in": {
+   "state": "unreachable",
+   "detail": "no response within 12 seconds"
+  },
+  "https://calcuttahighcourt.gov.in": {
+   "state": "robots_unavailable",
+   "detail": "HTTP 403 from source"
+  },
+  "https://districts.ecourts.gov.in": {
+   "state": "unreachable",
+   "detail": "the domain no longer resolves"
+  },
+  "https://wbassembly.gov.in": {
+   "state": "unreachable",
+   "detail": "no response within 12 seconds"
+  },
+  "https://psc.wb.gov.in": {
+   "state": "robots_unavailable",
+   "detail": "Blocked by CAPTCHA or human verification. An authorized source feed is required."
+  },
+  "https://ceowestbengal.nic.in": {
+   "state": "unreachable",
+   "detail": "site certificate is invalid: certificate has expired"
+  },
+  "https://er.indianrailways.gov.in": {
+   "state": "working",
+   "detail": "tender page found: https://er.indianrailways.gov.in/offerings/tenders"
+  },
+  "https://ser.indianrailways.gov.in": {
+   "state": "working",
+   "detail": "tender page found: https://ser.indianrailways.gov.in/offerings/tenders"
+  },
+  "https://nfr.indianrailways.gov.in": {
+   "state": "working",
+   "detail": "tender page found: https://nfr.indianrailways.gov.in/offerings/tenders"
+  },
+  "https://mtp.indianrailways.gov.in": {
+   "state": "working",
+   "detail": "tender page found: https://mtp.indianrailways.gov.in/offerings/tenders-related"
+  },
+  "https://clw.indianrailways.gov.in": {
+   "state": "working",
+   "detail": "tender page found: https://clw.indianrailways.gov.in/offerings/tenders"
+  },
+  "https://kmrc.in": {
+   "state": "working",
+   "detail": "tender page found: https://kmrc.in/tenders.php?content_type=active"
+  },
+  "https://rvnl.org": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://ircon.org": {
+   "state": "working",
+   "detail": "tender page found: https://ircon.org/tender/tender-notice"
+  },
+  "https://rites.com": {
+   "state": "working_after_fix",
+   "detail": "fixed: site omits its intermediate certificate; tender page found: https://rites.com/tender"
+  },
+  "https://railtel.in": {
+   "state": "unreachable",
+   "detail": "the server rejects modern secure connections"
+  },
+  "https://irctc.com": {
+   "state": "robots_disallowed",
+   "detail": "Source robots.txt excludes this path"
+  },
+  "https://nhai.gov.in": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://nhidcl.com": {
+   "state": "working_after_fix",
+   "detail": "fixed: site omits its intermediate certificate; tender page found: https://nhidcl.com/tender"
+  },
+  "https://morth.nic.in": {
+   "state": "working",
+   "detail": "address corrected to https://morth.gov.in (morth.nic.in redirects to morth.gov.in); page loads; no tender link on it"
+  },
+  "https://aai.aero": {
+   "state": "robots_disallowed",
+   "detail": "Source robots.txt excludes this path"
+  },
+  "https://smportkolkata.shipping.gov.in": {
+   "state": "redirect_review",
+   "detail": "Redirect or page link leaves the registered source host"
+  },
+  "https://iwai.nic.in": {
+   "state": "unreachable",
+   "detail": "no response within 12 seconds"
+  },
+  "https://cpwd.gov.in": {
+   "state": "working",
+   "detail": "tender page found: https://cpwd.gov.in/cpwde_tender.aspx"
+  },
+  "https://mes.gov.in": {
+   "state": "working",
+   "detail": "tender page found: https://mes.gov.in/tenders"
+  },
+  "https://bro.gov.in": {
+   "state": "robots_unavailable",
+   "detail": "HTTP 403 from source"
+  },
+  "https://drdo.gov.in": {
+   "state": "redirect_review",
+   "detail": "Redirect or page link leaves the registered source host"
+  },
+  "https://bsf.gov.in": {
+   "state": "robots_disallowed",
+   "detail": "address corrected to https://bsf.mha.gov.in (bsf.gov.in redirects to bsf.mha.gov.in); Source robots.txt excludes this path"
+  },
+  "https://crpf.gov.in": {
+   "state": "working",
+   "detail": "address corrected to https://crpf.mha.gov.in (crpf.gov.in redirects to crpf.mha.gov.in); tender page found: https://crpf.mha.gov.in/hi/Tenders"
+  },
+  "https://cisf.gov.in": {
+   "state": "working",
+   "detail": "address corrected to https://cisf.mha.gov.in (cisf.gov.in redirects to cisf.mha.gov.in); tender page found: https://cisf.mha.gov.in/cisf_dbim_hindi/tender.php"
+  },
+  "https://ssb.gov.in": {
+   "state": "robots_disallowed",
+   "detail": "address corrected to https://ssb.mha.gov.in (ssb.gov.in redirects to ssb.mha.gov.in); Source robots.txt excludes this path"
+  },
+  "https://indiancoastguard.gov.in": {
+   "state": "robots_unavailable",
+   "detail": "HTTP 403 from source"
+  },
+  "https://grse.in": {
+   "state": "working",
+   "detail": "tender page found: https://grse.in/tender/"
+  },
+  "https://aweil.in": {
+   "state": "working",
+   "detail": "tender page found: https://aweil.in/tender"
+  },
+  "https://dgde.gov.in": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://coalindia.in": {
+   "state": "working_after_fix",
+   "detail": "fixed: wrong or moved address; address corrected to https://www.coalindia.in (the bare domain has no DNS record; the www host answers); tender page found: https://www.coalindia.in/tenders/"
+  },
+  "https://easterncoal.nic.in": {
+   "state": "unreachable",
+   "detail": "no response within 12 seconds"
+  },
+  "https://sail.co.in": {
+   "state": "working_after_fix",
+   "detail": "fixed: site omits its intermediate certificate; page loads; no tender link on it"
+  },
+  "https://iocl.com": {
+   "state": "http_error",
+   "detail": "HTTP 307 from source"
+  },
+  "https://bharatpetroleum.in": {
+   "state": "working",
+   "detail": "tender page found: https://www.bharatpetroleum.in/tenders/tenders.aspx"
+  },
+  "https://hindustanpetroleum.com": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://ongcindia.com": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://gailonline.com": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://bhel.com": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://bsnl.co.in": {
+   "state": "unreachable",
+   "detail": "no response within 12 seconds"
+  },
+  "https://balmerlawrie.com": {
+   "state": "working",
+   "detail": "tender page found: https://www.balmerlawrie.com/tenders/active-tenders"
+  },
+  "https://bridgeroof.co.in": {
+   "state": "working",
+   "detail": "tender page found: https://bridgeroof.co.in/tenders"
+  },
+  "https://andrewyule.com": {
+   "state": "working",
+   "detail": "tender page found: https://andrewyule.com/tender_display.php?type=T3Blbg=="
+  },
+  "https://braithwaiteindia.com": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://hindustancopper.com": {
+   "state": "working",
+   "detail": "tender page found: https://hindustancopper.com/HindiPage/TenderList"
+  },
+  "https://npcc.gov.in": {
+   "state": "unreachable",
+   "detail": "no response within 12 seconds"
+  },
+  "https://nbccindia.in": {
+   "state": "robots_disallowed",
+   "detail": "Source robots.txt excludes this path"
+  },
+  "https://epi.gov.in": {
+   "state": "working_after_fix",
+   "detail": "fixed: site omits its intermediate certificate; tender page found: https://epi.gov.in/tender"
+  },
+  "https://wapcos.co.in": {
+   "state": "working",
+   "detail": "tender page found: https://www.wapcos.co.in/hindi/currenttender/"
+  },
+  "https://fci.gov.in": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://cewacor.nic.in": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://jute.com": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://jutecorp.in": {
+   "state": "working",
+   "detail": "tender page found: https://jutecorp.in/hi/active-tenders"
+  },
+  "https://teaboard.gov.in": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://spmcil.com": {
+   "state": "working",
+   "detail": "tender page found: https://www.spmcil.com/tenders/"
+  },
+  "https://nsic.co.in": {
+   "state": "robots_unavailable",
+   "detail": "HTTP 500 from source"
+  },
+  "https://indiapost.gov.in": {
+   "state": "working",
+   "detail": "tender page found: https://www.indiapost.gov.in/tenders"
+  },
+  "https://epfindia.gov.in": {
+   "state": "working_after_fix",
+   "detail": "fixed: wrong or moved address; address corrected to https://www.epfo.gov.in (www.epfindia.gov.in redirects to www.epfo.gov.in); tender page found: https://www.epfo.gov.in/tender-notices/"
+  },
+  "https://incometaxindia.gov.in": {
+   "state": "robots_unavailable",
+   "detail": "HTTP 403 from source"
+  },
+  "https://cbic.gov.in": {
+   "state": "working_after_fix",
+   "detail": "fixed: site omits its intermediate certificate; page loads; no tender link on it"
+  },
+  "https://sbi.co.in": {
+   "state": "robots_unavailable",
+   "detail": "Redirect or page link leaves the registered source host"
+  },
+  "https://ucobank.com": {
+   "state": "working",
+   "detail": "address corrected to https://uco.bank.in (ucobank.com redirects to uco.bank.in); tender page found: https://uco.bank.in/tenders/notices"
+  },
+  "https://pnbindia.in": {
+   "state": "unreachable",
+   "detail": "site certificate is invalid: certificate has expired"
+  },
+  "https://bankofbaroda.in": {
+   "state": "working",
+   "detail": "address corrected to https://bankofbaroda.bank.in (bankofbaroda.in redirects to bankofbaroda.bank.in); tender page found: https://bankofbaroda.bank.in/tenders"
+  },
+  "https://bankofindia.co.in": {
+   "state": "robots_unavailable",
+   "detail": "Blocked by CAPTCHA or human verification. An authorized source feed is required."
+  },
+  "https://canarabank.com": {
+   "state": "working",
+   "detail": "address corrected to https://www.canarabank.bank.in (canarabank.com redirects to www.canarabank.bank.in); tender page found: https://www.canarabank.bank.in/web/guest/tenders"
+  },
+  "https://unionbankofindia.co.in": {
+   "state": "unreachable",
+   "detail": "site certificate is invalid: Hostname mismatch, certificate is not valid for 'unionbankofindia.co.in'."
+  },
+  "https://indianbank.in": {
+   "state": "working",
+   "detail": "address corrected to https://indianbank.bank.in (indianbank.in redirects to indianbank.bank.in); tender page found: https://indianbank.bank.in/en/tender"
+  },
+  "https://centralbankofindia.co.in": {
+   "state": "unreachable",
+   "detail": "the domain no longer resolves"
+  },
+  "https://iob.in": {
+   "state": "http_error",
+   "detail": "HTTP 404 from source"
+  },
+  "https://bankofmaharashtra.in": {
+   "state": "unreachable",
+   "detail": "no response within 12 seconds"
+  },
+  "https://punjabandsindbank.co.in": {
+   "state": "unreachable",
+   "detail": "the domain no longer resolves"
+  },
+  "https://rbi.org.in": {
+   "state": "robots_unavailable",
+   "detail": "HTTP 418 from source"
+  },
+  "https://nabard.org": {
+   "state": "working_after_fix",
+   "detail": "fixed: site omits its intermediate certificate; address corrected to https://www.nabard.org (only the www host serves the site); tender page found: https://www.nabard.org/Hindi/Tenders.aspx?cid=501&id=24"
+  },
+  "https://sidbi.in": {
+   "state": "working",
+   "detail": "tender page found: https://www.sidbi.in/en/tenders"
+  },
+  "https://licindia.in": {
+   "state": "working",
+   "detail": "tender page found: https://licindia.in/web/guest/tender-award"
+  },
+  "https://nationalinsurance.nic.co.in": {
+   "state": "working",
+   "detail": "tender page found: https://nationalinsurance.nic.co.in/tenders"
+  },
+  "https://newindia.co.in": {
+   "state": "response_too_large",
+   "detail": "Response exceeds the listing size limit"
+  },
+  "https://orientalinsurance.org.in": {
+   "state": "working",
+   "detail": "tender page found: https://orientalinsurance.org.in/tenders"
+  },
+  "https://uiic.co.in": {
+   "state": "working",
+   "detail": "tender page found: https://uiic.co.in/web/tenders-rfp"
+  },
+  "https://iitkgp.ac.in": {
+   "state": "unreachable",
+   "detail": "the server closes the connection"
+  },
+  "https://iimcal.ac.in": {
+   "state": "working",
+   "detail": "tender page found: https://www.iimcal.ac.in/tenders"
+  },
+  "https://nitdgp.ac.in": {
+   "state": "working",
+   "detail": "tender page found: https://nitdgp.ac.in/p/tenders"
+  },
+  "https://iiests.ac.in": {
+   "state": "working_after_fix",
+   "detail": "fixed: wrong or moved address; address corrected to https://www.iiests.ac.in (the bare domain has no DNS record; the www host answers); page loads; no tender link on it"
+  },
+  "https://iiserkol.ac.in": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://isical.ac.in": {
+   "state": "working_after_fix",
+   "detail": "fixed: wrong or moved address; address corrected to https://www.isical.ac.in (the bare domain has no DNS record; the www host answers); tender page found: https://www.isical.ac.in/isical_web/public/tenders.php"
+  },
+  "https://visvabharati.ac.in": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://saha.ac.in": {
+   "state": "working",
+   "detail": "address corrected to https://www.saha.ac.in/web/ (saha.ac.in redirects through plain http to www.saha.ac.in/web/; the secure address is used directly); tender page found: https://www.saha.ac.in/web/tenders"
+  },
+  "https://jcbose.ac.in": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://iacs.res.in": {
+   "state": "working",
+   "detail": "tender page found: https://iacs.res.in/Tenders"
+  },
+  "https://cgcri.res.in": {
+   "state": "working_after_fix",
+   "detail": "fixed: wrong or moved address; address corrected to https://www.cgcri.res.in (the bare domain has no DNS record; the www host answers); tender page found: https://www.cgcri.res.in/announcements/procurement/tenders/"
+  },
+  "https://cmeri.res.in": {
+   "state": "working",
+   "detail": "tender page found: https://cmeri.res.in/active-tender"
+  },
+  "https://cifri.res.in": {
+   "state": "working",
+   "detail": "tender page found: https://cifri.res.in/tender.html"
+  },
+  "https://nibmg.ac.in": {
+   "state": "working_after_fix",
+   "detail": "fixed: wrong or moved address; address corrected to https://www.nibmg.ac.in (the bare domain has no DNS record; the www host answers); tender page found: https://www.nibmg.ac.in/p/tenders.html"
+  },
+  "https://nih.nic.in": {
+   "state": "unreachable",
+   "detail": "the domain no longer resolves"
+  },
+  "https://nild.nic.in": {
+   "state": "working",
+   "detail": "tender page found: https://nild.nic.in/tender/"
+  },
+  "https://nift.ac.in": {
+   "state": "working",
+   "detail": "tender page found: https://nift.ac.in/tenders"
+  },
+  "https://gsi.gov.in": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://bsi.gov.in": {
+   "state": "unreachable",
+   "detail": "no response within 12 seconds"
+  },
+  "https://zsi.gov.in": {
+   "state": "working",
+   "detail": "tender page found: https://zsi.gov.in/officecorner/tenders"
+  },
+  "https://surveyofindia.gov.in": {
+   "state": "robots_unavailable",
+   "detail": "HTTP 500 from source"
+  },
+  "https://indianmuseumkolkata.org": {
+   "state": "working",
+   "detail": "tender page found: https://indianmuseumkolkata.org/tender/"
+  },
+  "https://victoriamemorial-cal.org": {
+   "state": "working",
+   "detail": "tender page found: https://victoriamemorial-cal.org/tender/"
+  },
+  "https://ncsm.gov.in": {
+   "state": "working",
+   "detail": "tender page found: https://ncsm.gov.in/hi/notice/tenders"
+  },
+  "https://kvsangathan.nic.in": {
+   "state": "working",
+   "detail": "address corrected to https://kvs.gov.in (kvsangathan.nic.in redirects to kvs.gov.in); page loads; no tender link on it"
+  },
+  "https://navodaya.gov.in": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://nationallibrary.gov.in": {
+   "state": "robots_unavailable",
+   "detail": "Blocked by CAPTCHA or human verification. An authorized source feed is required."
+  },
+  "https://wb.gov.in/government-departments.aspx": {
+   "state": "working",
+   "detail": "tender page found: https://wb.gov.in/government-tender.aspx"
+  },
+  "https://igod.gov.in/sg/WB/categories": {
+   "state": "working_after_fix",
+   "detail": "fixed: site omits its intermediate certificate; page loads; no tender link on it"
+  },
+  "https://jaljeevanmission.gov.in": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://swachhbharatmission.ddws.gov.in": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://nrlm.gov.in": {
+   "state": "unreachable",
+   "detail": "site certificate is invalid: Hostname mismatch, certificate is not valid for 'nrlm.gov.in'."
+  },
+  "https://pmksy.gov.in": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://amrut.gov.in": {
+   "state": "unreachable",
+   "detail": "no response within 12 seconds"
+  },
+  "https://pmay-urban.gov.in": {
+   "state": "working",
+   "detail": "tender page found: https://pmay-urban.gov.in/tenders"
+  },
+  "https://pmayg.nic.in": {
+   "state": "unreachable",
+   "detail": "the domain no longer resolves"
+  },
+  "https://nmcg.nic.in": {
+   "state": "working",
+   "detail": "tender page found: https://nmcg.nic.in/tenders.aspx"
+  },
+  "https://anandabazar.com": {
+   "state": "licensed_access",
+   "detail": "Newspaper: the directory allows licensed access only, so it is not crawled"
+  },
+  "https://bartamanpatrika.com": {
+   "state": "licensed_access",
+   "detail": "Newspaper: the directory allows licensed access only, so it is not crawled"
+  },
+  "https://aajkaal.in": {
+   "state": "licensed_access",
+   "detail": "Newspaper: the directory allows licensed access only, so it is not crawled"
+  },
+  "https://sangbadpratidin.in": {
+   "state": "licensed_access",
+   "detail": "Newspaper: the directory allows licensed access only, so it is not crawled"
+  },
+  "https://eisamay.com": {
+   "state": "licensed_access",
+   "detail": "Newspaper: the directory allows licensed access only, so it is not crawled"
+  },
+  "https://uttarbangasambad.com": {
+   "state": "licensed_access",
+   "detail": "Newspaper: the directory allows licensed access only, so it is not crawled"
+  },
+  "https://telegraphindia.com": {
+   "state": "licensed_access",
+   "detail": "Newspaper: the directory allows licensed access only, so it is not crawled"
+  },
+  "https://thestatesman.com": {
+   "state": "licensed_access",
+   "detail": "Newspaper: the directory allows licensed access only, so it is not crawled"
+  },
+  "https://timesofindia.indiatimes.com": {
+   "state": "licensed_access",
+   "detail": "Newspaper: the directory allows licensed access only, so it is not crawled"
+  },
+  "https://business-standard.com": {
+   "state": "licensed_access",
+   "detail": "Newspaper: the directory allows licensed access only, so it is not crawled"
+  },
+  "https://financialexpress.com": {
+   "state": "licensed_access",
+   "detail": "Newspaper: the directory allows licensed access only, so it is not crawled"
+  },
+  "https://mca.gov.in": {
+   "state": "robots_unavailable",
+   "detail": "HTTP 403 from source"
+  },
+  "https://gst.gov.in": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://udyamregistration.gov.in": {
+   "state": "working",
+   "detail": "page loads; no tender link on it"
+  },
+  "https://wbtenders.gov.in/nicgep/app?page=Web": {
+   "state": "authorised_feed_required",
+   "detail": "Public listing pages return a session-expired page to automated requests. An authorised data feed is needed."
+  },
+  "https://finance.wb.gov.in/writereaddata/291-F%28Y%29.pdf": {
+   "state": "working_after_fix",
+   "detail": "fixed: server lacks secure renegotiation; answers with application/pdf; needs a dedicated connector"
+  },
+  "https://finance.wb.gov.in/writereaddata/772-F%28Y%29.pdf": {
+   "state": "working_after_fix",
+   "detail": "fixed: server lacks secure renegotiation; answers with application/pdf; needs a dedicated connector"
+  },
+  "https://data.gov.in": {
+   "state": "robots_disallowed",
+   "detail": "Source robots.txt excludes this path"
+  }
+ }
+}

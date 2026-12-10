@@ -67,9 +67,12 @@ def parse(contents, checked, *, district='Bankura', source=SOURCE):
                              document=url, documents=documents, notice_type=notice_type, source=source, checked=checked.isoformat()))
     if not rows:
         raise NoRows('No tender rows found in the page.')
-    if len({row['id'] for row in rows}) != len(rows):
-        raise ValueError('Duplicate document IDs encountered.')
-    return rows
+    # A site sometimes attaches one PDF to two notices. The PDF can only be one of them, so keep the
+    # first (newest) row and drop the rest rather than rejecting the whole page.
+    unique = {}
+    for row in rows:
+        unique.setdefault(row['id'], row)
+    return list(unique.values())
 
 
 def store_rows(db, rows):

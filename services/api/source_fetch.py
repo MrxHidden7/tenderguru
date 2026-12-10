@@ -14,14 +14,14 @@ import json
 import re
 import socket
 import time
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.parse import urldefrag, urljoin, urlsplit
-from urllib.request import HTTPRedirectHandler, HTTPCookieProcessor, Request, build_opener, getproxies
+from urllib.request import HTTPRedirectHandler, HTTPCookieProcessor, HTTPSHandler, Request, build_opener, getproxies
 from urllib.robotparser import RobotFileParser
 
 from lxml import etree, html
 
-from . import catalog, registry
+from . import catalog, registry, source_tls
 from .import_bankura import NoRows, parse, store_rows
 from .source_access import BLOCKED_MESSAGE, requires_human_verification
 
@@ -184,10 +184,15 @@ class Client:
     def __init__(self, seed):
         host = urlsplit(seed).hostname
         self.hosts = {host, host.removeprefix('www.'), 'www.' + host.removeprefix('www.')}
-        self.opener = build_opener(Redirects(self), HTTPCookieProcessor(CookieJar()))
+        self.cookies = CookieJar()
+        self.opener = self.build()
         self.robots = {}
         self.last_request = 0
         self.delay = 1
+
+    def build(self):
+        site = source_tls.site(next(iter(self.hosts)))
+        return build_opener(Redirects(self), HTTPCookieProcessor(self.cookies), HTTPSHandler(context=source_tls.context(site)))
 
     def validate(self, url):
         if not allowed_url(url, self.hosts):
@@ -200,11 +205,28 @@ class Client:
             time.sleep(self.delay - elapsed)
         self.last_request = time.monotonic()
 
+    def open(self, url):
+        try:
+            return self.opener.open(Request(url, headers={'User-Agent': AGENT}), timeout=12)
+        except URLError as error:
+            # The site left out its intermediate certificate: fetch it as a browser would, then retry once.
+            if not source_tls.missing_issuer(error):
+                raise
+            try:
+                learned = source_tls.learn_issuer(urlsplit(url).hostname, public_host)
+            except Exception:
+                learned = 0
+            if not learned:
+                raise error
+        self.opener = self.build()
+        self.throttle()
+        return self.opener.open(Request(url, headers={'User-Agent': AGENT}), timeout=12)
+
     def raw(self, url):
         self.validate(url)
         self.throttle()
         try:
-            with self.opener.open(Request(url, headers={'User-Agent': AGENT}), timeout=12) as response:
+            with self.open(url) as response:
                 data = response.read(MAX_BYTES + 1)
                 if len(data) > MAX_BYTES:
                     raise AccessError('response_too_large', 'Response exceeds the listing size limit')
@@ -296,6 +318,9 @@ def collect(source, *, probe=False, max_pages=MAX_PAGES, client=None):
     checked = stamp()
     count = imported = candidates = attempts = 0
     state, detail = 'unresolved', 'No publication URL supplied; official directory mapping is needed'
+    if source.get('access_state'):
+        # A hijacked domain or a CAPTCHA-gated portal: never fetched; the finding is the status.
+        return save_status(source_id, checked, source['access_state'], source['access_note'], 0, 0, 0)
     initial = seeds(source)
     if not initial:
         return save_status(source_id, checked, state, detail, 0, 0, 0)

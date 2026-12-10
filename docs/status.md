@@ -325,3 +325,14 @@ Semantic (embedding) search: Anthropic has no embeddings endpoint, so it needs a
 - **Sort**: "Closing soonest" now lists notices that are still open first, soonest deadline first, then past ones, most recently closed first. Before, long-closed notices came first.
 - A floating **Ask TenderGuru** button, loading placeholders, and a compare bar that stays at the bottom of the screen.
 - **Verification:** 369 unit tests, the browser smoke test (now also covering the phone menu, quick chips and the More menu) and the accessibility audit (0 problems in light and dark) pass. Checked by eye at 375px and 1366px in both themes.
+
+## Source check and fixes (10 December)
+
+Every URL in the supplied West Bengal source directory was checked live with the collector's own client. Full results, with the reason for every failure: [source-check-2026-12-10.md](source-check-2026-12-10.md). The admin coverage list shows the same result next to each directory row.
+
+- **186 of 286 URLs now load for the collector** (37 of them only because of this change). Before, the collector refused most WB state sites: their servers lack secure renegotiation, or they leave out their intermediate certificate. The client now handles both the way browsers do, with certificate checks still on (`services/api/source_tls.py`).
+- **26 moved addresses corrected** in `data/source_corrections.json`. The supplied directory is not edited.
+- **2 hijacked domains switched off**: hrbc.in (now a proxy site) and wbbpe.org (now a gambling site).
+- **District connectors: 21 of 23**, with South 24 Parganas, Dakshin Dinajpur and Kalimpong added. Kolkata has no working district site; Purba Bardhaman did not answer from the check network.
+- **Not bypassed**: the WB e-Tender portals and CPPP show tender lists only after a CAPTCHA. They need an authorised data feed. Sites whose robots.txt forbids automated reading (29) are respected.
+- "Working" means the page can be read. Outside the district connectors, tenders still go to intake for metadata extraction before they are published.

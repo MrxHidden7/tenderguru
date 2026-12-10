@@ -8,6 +8,7 @@ from unittest import mock
 
 from fastapi.testclient import TestClient
 
+from services.api import district_sources
 from services.api import contractors, manage, vault
 from services.api.catalog import connect
 from services.api.main import app
@@ -256,7 +257,7 @@ class OperatorToolTests(Base):
         self.assertEqual(states['Hooghly']['failing_in_a_row'], 3)
         self.assertEqual(states['Hooghly']['last_error'], 'timeout')
         payload = self.boss.get('/api/admin/source-jobs').json()
-        self.assertEqual(len(payload['districts']), 18)
+        self.assertEqual(len(payload['districts']), len(district_sources.SOURCES))  # 21 of 23 districts have a connector
         self.assertFalse(payload['running'])
 
     def test_running_a_source_is_one_at_a_time_and_validated(self):

@@ -1,0 +1,39 @@
+{
+  "checked": "2026-12-10",
+  "note": "Corrections found by a live check of every URL in the supplied West Bengal source directory. They are applied when the registry is built; the directory itself (source_requirements.json) is kept exactly as supplied.",
+  "moved": {
+    "https://hooghly.nic.in": {"url": "https://hooghly.gov.in", "evidence": "the same S3WaaS district site is served on both hosts; the district connector reads hooghly.gov.in"},
+    "https://morth.nic.in": {"url": "https://morth.gov.in", "evidence": "morth.nic.in redirects to morth.gov.in"},
+    "https://bsf.gov.in": {"url": "https://bsf.mha.gov.in", "evidence": "bsf.gov.in redirects to bsf.mha.gov.in"},
+    "https://crpf.gov.in": {"url": "https://crpf.mha.gov.in", "evidence": "crpf.gov.in redirects to crpf.mha.gov.in"},
+    "https://cisf.gov.in": {"url": "https://cisf.mha.gov.in", "evidence": "cisf.gov.in redirects to cisf.mha.gov.in"},
+    "https://ssb.gov.in": {"url": "https://ssb.mha.gov.in", "evidence": "ssb.gov.in redirects to ssb.mha.gov.in"},
+    "https://kvsangathan.nic.in": {"url": "https://kvs.gov.in", "evidence": "kvsangathan.nic.in redirects to kvs.gov.in"},
+    "https://epfindia.gov.in": {"url": "https://www.epfo.gov.in", "evidence": "www.epfindia.gov.in redirects to www.epfo.gov.in"},
+    "https://ucobank.com": {"url": "https://uco.bank.in", "evidence": "ucobank.com redirects to uco.bank.in"},
+    "https://bankofbaroda.in": {"url": "https://bankofbaroda.bank.in", "evidence": "bankofbaroda.in redirects to bankofbaroda.bank.in"},
+    "https://canarabank.com": {"url": "https://www.canarabank.bank.in", "evidence": "canarabank.com redirects to www.canarabank.bank.in"},
+    "https://indianbank.in": {"url": "https://indianbank.bank.in", "evidence": "indianbank.in redirects to indianbank.bank.in"},
+    "https://wbstcb.com": {"url": "https://wbstcb.bank.in", "evidence": "wbstcb.com redirects to wbstcb.bank.in"},
+    "https://wbhealth.gov.in": {"url": "https://www.wbhealth.gov.in", "evidence": "only the www host serves the site"},
+    "https://wbpcb.gov.in": {"url": "https://www.wbpcb.gov.in", "evidence": "the bare domain has no DNS record; the www host answers"},
+    "https://cnci.ac.in": {"url": "https://www.cnci.ac.in", "evidence": "the bare domain resets the connection; the www host answers"},
+    "https://knu.ac.in": {"url": "https://www.knu.ac.in", "evidence": "the certificate covers only the www host"},
+    "https://coalindia.in": {"url": "https://www.coalindia.in", "evidence": "the bare domain has no DNS record; the www host answers"},
+    "https://nabard.org": {"url": "https://www.nabard.org", "evidence": "only the www host serves the site"},
+    "https://iitkgp.ac.in": {"url": "https://www.iitkgp.ac.in", "evidence": "the bare domain resets the connection; the www host answers"},
+    "https://iiests.ac.in": {"url": "https://www.iiests.ac.in", "evidence": "the bare domain has no DNS record; the www host answers"},
+    "https://isical.ac.in": {"url": "https://www.isical.ac.in", "evidence": "the bare domain has no DNS record; the www host answers"},
+    "https://cgcri.res.in": {"url": "https://www.cgcri.res.in", "evidence": "the bare domain has no DNS record; the www host answers"},
+    "https://nibmg.ac.in": {"url": "https://www.nibmg.ac.in", "evidence": "the bare domain has no DNS record; the www host answers"},
+    "https://kmcgov.in": {"url": "https://www.kmcgov.in", "evidence": "the bare domain has no DNS record; only the www host exists"},
+    "https://saha.ac.in": {"url": "https://www.saha.ac.in/web/", "evidence": "saha.ac.in redirects through plain http to www.saha.ac.in/web/; the secure address is used directly"}
+  },
+  "blocked": {
+    "https://hrbc.in": {"state": "compromised_domain", "evidence": "The domain now redirects to an unrelated proxy site. Never crawl or link it; find the Commissioners' current site through the parent department."},
+    "https://wbbpe.org": {"state": "compromised_domain", "evidence": "The domain now redirects to an unrelated gambling site. Never crawl or link it; find the Board's current site through the School Education department."},
+    "https://tenders.wb.gov.in/nicgep/app": {"state": "authorised_feed_required", "evidence": "The Active Tenders list shows results only after a CAPTCHA is solved, and plain page requests return a session-expired page. An authorised data feed from NIC or the Finance Department is needed."},
+    "https://wbtenders.gov.in": {"state": "authorised_feed_required", "evidence": "Public listing pages return a session-expired page to automated requests. An authorised data feed is needed."},
+    "https://wbtenders.gov.in/nicgep/app?page=Web": {"state": "authorised_feed_required", "evidence": "Public listing pages return a session-expired page to automated requests. An authorised data feed is needed."}
+  }
+}

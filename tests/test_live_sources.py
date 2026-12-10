@@ -41,7 +41,7 @@ class RegistryTests(unittest.TestCase):
             self.assertEqual(registry.resolve_district(district), district, district)
             parts = urlsplit(url)
             self.assertEqual(parts.scheme, 'https', district)
-            self.assertTrue(parts.netloc.endswith('.gov.in'), district)
+            self.assertTrue(parts.netloc.endswith(('.gov.in', '.nic.in')), district)  # government-only domains
             self.assertTrue(parts.path.startswith('/notice_category/'), district)
         domains = [urlsplit(url).netloc for url in district_sources.SOURCES.values()]
         self.assertEqual(len(domains), len(set(domains)), 'two districts share one source')
@@ -106,6 +106,21 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(result['records'], 0)
         self.assertIn('No tender rows', result['error'])
         self.assertEqual(self.last_run()[2], result['error'])
+
+    def test_a_site_that_says_it_has_no_notices_is_not_a_failure(self):
+        empty = b'<html><body><h1>Tenders</h1><p>Sorry, no notice matched this category.</p></body></html>'
+        result, _ = self.run_sync({'': empty})
+        self.assertEqual(result, {'district': 'Birbhum', 'records': 0, 'error': None})
+
+    def test_one_pdf_attached_to_two_notices_keeps_the_first_and_the_page(self):
+        twice = ROW.format(title='Newer notice', n=1, doc='202612090000001') + ROW.format(title='Older notice', n=2, doc='202612090000001')
+        result, _ = self.run_sync({'': ('<html><body>' + HEAD + twice + ROW.format(title='Other', n=3, doc='202612090000003') +
+                                        '</table></body></html>').encode()})
+        self.assertEqual((result['records'], result['error']), (2, None))
+        with catalog.connect() as db:
+            titles = {row[0] for row in db.execute("SELECT json_extract(data,'$.title') FROM tenders WHERE json_extract(data,'$.district')='Birbhum'")}
+        self.assertIn('Newer notice', titles)
+        self.assertNotIn('Older notice', titles)
 
     def test_one_failing_district_does_not_stop_the_others(self):
         real = district_sources.import_district

@@ -22,7 +22,8 @@ CATEGORIES = _load('categories.json')
 from .source_scope import expand, report
 
 SOURCES, SOURCE_REQUIREMENTS, ADDITIONAL_SOURCE_REQUIREMENTS = expand(
-    _load('source_requirements.json'), _load('source_registry.json'))
+    _load('source_requirements.json'), _load('source_registry.json'), _load('source_corrections.json'))
+SOURCE_CHECKS = _load('source_check.json')
 DEPARTMENT_NAMES = _load('departments.json')
 
 _DISTRICT_LOOKUP = {}
@@ -83,4 +84,4 @@ def coverage_summary():
 
 
 def source_coverage():
-    return report(SOURCES, SOURCE_REQUIREMENTS, ADDITIONAL_SOURCE_REQUIREMENTS)
+    return report(SOURCES, SOURCE_REQUIREMENTS, ADDITIONAL_SOURCE_REQUIREMENTS, SOURCE_CHECKS)
