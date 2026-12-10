@@ -93,6 +93,9 @@ def initialize():
         initialize_notifications(db)
         from .source_fetch import initialize as initialize_collection
         initialize_collection(db)
+        from . import engine, documents
+        engine.initialize(db)
+        documents.initialize(db)
 
 def decorate(row):
     current = today()

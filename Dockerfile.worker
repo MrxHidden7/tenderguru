@@ -1,0 +1,17 @@
+FROM python:3.12-slim
+WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    chromium chromium-driver tesseract-ocr tesseract-ocr-eng tesseract-ocr-ben \
+    fonts-noto-core ca-certificates && rm -rf /var/lib/apt/lists/*
+COPY requirements.txt requirements-worker.txt ./
+RUN pip install --no-cache-dir -r requirements-worker.txt && \
+    python -c "import pathlib,shutil,seleniumbase; shutil.copy2('/usr/bin/chromedriver', pathlib.Path(seleniumbase.__file__).parent/'drivers'/'chromedriver')" && \
+    useradd --create-home tenderguru && mkdir -p /data && chown tenderguru /data
+COPY apps ./apps
+COPY services ./services
+COPY data ./data
+USER tenderguru
+ENV PYTHONPATH=/app \
+    TENDERGURU_DB=/data/tenderguru.sqlite3 \
+    TENDERGURU_CHROMIUM=/usr/bin/chromium TENDERGURU_OCR=1 TENDERGURU_OCR_LANG=eng+ben
+CMD ["celery", "-A", "services.api.tasks:app", "worker", "--loglevel=INFO", "--concurrency=2"]

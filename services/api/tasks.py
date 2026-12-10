@@ -1,0 +1,175 @@
+"""Celery execution bridge over the durable outbox. Run one Beat and bounded workers."""
+import hashlib
+import json
+import os
+import shutil
+import time
+from urllib.parse import urlsplit
+
+from celery import Celery
+from celery.signals import worker_ready
+import redis
+
+from . import catalog, documents, engine, registry, source_fetch
+
+app = Celery('tenderguru', broker=os.environ.get('TENDERGURU_REDIS_URL', 'redis://redis:6379/0'))
+app.conf.update(task_serializer='json', accept_content=['json'], result_serializer='json',
+                timezone='Asia/Kolkata', enable_utc=True, task_acks_late=True,
+                task_reject_on_worker_lost=True, worker_prefetch_multiplier=1,
+                broker_connection_retry_on_startup=True,
+                broker_transport_options={'visibility_timeout': 900},
+                task_soft_time_limit=480, task_time_limit=540,
+                task_ignore_result=True, worker_max_tasks_per_child=30,
+                beat_schedule={
+                    **{name: {'task': 'tenderguru.schedule', 'schedule': seconds, 'args': [name],
+                              'options': {'expires': seconds}} for name, seconds in engine.INTERVALS.items()},
+                    'outbox': {'task': 'tenderguru.publish', 'schedule': 30.0, 'options': {'expires': 30}},
+                })
+
+
+@worker_ready.connect
+def start_collection(**kwargs):
+    catalog.initialize()
+    engine.snapshot('worker', {'process': os.getpid(), 'state': 'ready'})
+    if os.environ.get('TENDERGURU_STARTUP_SYNC', '1') == '1':
+        for kind in ('sources', 'documents', 'health'):
+            engine.enqueue(kind)
+        publish.delay()
+
+
+def connection():
+    return redis.Redis.from_url(app.conf.broker_url, socket_timeout=5, socket_connect_timeout=5)
+
+
+@app.task(name='tenderguru.schedule')
+def schedule(kind):
+    catalog.initialize()
+    engine.enqueue(kind)
+    publish()
+
+
+@app.task(name='tenderguru.publish')
+def publish():
+    catalog.initialize()
+    engine.recover()
+    engine.snapshot('scheduler', {'process': os.getpid(), 'outbox': 'publishing'})
+    now = time.time()
+    with catalog.connect() as db:
+        rows = db.execute("SELECT id FROM engine_jobs WHERE state='queued' AND available<=? AND "
+                          '(published IS NULL OR published<?) ORDER BY available LIMIT 100', (now, now - 120)).fetchall()
+    for (job_id,) in rows:
+        execute.apply_async(args=[job_id], task_id=job_id)
+        with catalog.connect() as db:
+            db.execute('UPDATE engine_jobs SET published=? WHERE id=?', (now, job_id))
+    return len(rows)
+
+
+def source_job(source_id):
+    source = engine.source(source_id)
+    if not engine.eligible(source_id):
+        return {'state': 'deferred', 'detail': 'Circuit breaker or verification review is active'}
+    profile = engine.profile(source_id)
+    if source.get('district') and profile['mode'] == 'http':
+        from .district_sources import sync
+        result = sync(source['district'])
+        state = 'fetch_error' if result['error'] else 'collected'
+        if result['error'] and 'verification' in result['error'].lower(): state = 'human_verification'
+        result = {'state': state, 'detail': result['error'] or 'District listing checked', 'pages': 0 if result['error'] else 1,
+                  'imported': result['records']}
+    else:
+        from .browser_capture import HybridClient
+        client = HybridClient(source, profile) if source_fetch.seeds(source) else None
+        result = source_fetch.collect(source, client=client, time_budget=300)
+    engine.record_source(source_id, result)
+    if result['state'] in {'fetch_error', 'http_error', 'robots_unavailable', 'browser_error'}:
+        raise RuntimeError(result.get('detail', result['state']))
+    return result
+
+
+def document_urls():
+    with catalog.connect() as db:
+        urls = {row[0] for row in db.execute('SELECT DISTINCT document_url FROM collection_intake')}
+        for (data,) in db.execute('SELECT data FROM tenders'):
+            tender = json.loads(data)
+            urls.update(tender.get('documents', [tender['document']]))
+    return sorted(url for url in urls if source_fetch.allowed_url(url, source_fetch.document_hosts()))
+
+
+def work(job):
+    kind = job['kind']
+    if kind == 'source': return source_job(job['source_id'])
+    if kind == 'document': return documents.synchronize(job['source_id'])
+    if kind in {'sources', 'corrigenda'}:
+        selected = registry.SOURCES
+        if kind == 'corrigenda':
+            with catalog.connect() as db:
+                urls = {json.loads(row[0])['source'] for row in db.execute(
+                    "SELECT data FROM tenders WHERE json_extract(data,'$.notice_type')='Corrigendum'")}
+            selected = [source for source in selected if any(url in source_fetch.seeds(source) for url in urls)]
+        count = 0
+        for source in selected:
+            if source.get('connector_status') != 'disabled' and engine.eligible(source['id']):
+                engine.enqueue('source', source['id']); count += 1
+        return {'queued_sources': count}
+    if kind == 'documents':
+        urls = document_urls()
+        for url in urls: engine.enqueue('document', url)
+        from . import ai, docread
+        with catalog.connect() as db:
+            automatic = ai.settings(db)['auto_read']
+        reading = docread.run(docread.AUTO_LIMIT) if automatic else {'state': 'disabled_by_operator'}
+        return {'queued_documents': len(urls), 'ai_document_reading': reading}
+    if kind == 'closed':
+        with catalog.connect() as db:
+            rows = [catalog.decorate(json.loads(row[0])) for row in db.execute('SELECT data FROM tenders')]
+        result = {state: sum(row['status'] == state for row in rows) for state in ('Open','Closed','Corrigendum','Cancellation notice','Award notice')}
+        engine.snapshot('closed', result)
+        return result
+    if kind == 'health':
+        from . import monitor
+        result = {'problems': monitor.check(), 'load_average': os.getloadavg(),
+                  'disk': shutil.disk_usage(os.path.dirname(os.environ.get('TENDERGURU_DB', '/data/tenderguru.sqlite3')))._asdict()}
+        engine.snapshot('health', result)
+        return result
+    if kind == 'awards':
+        from .award_extract import run
+        result = run()
+        engine.snapshot('awards', result)
+        return result
+    if kind == 'backup':
+        from . import backup
+        path, counts = backup.create()
+        result = {'file': path.name, 'tables': counts}
+        engine.snapshot('backup', result)
+        return result
+    raise ValueError('Unknown scheduled job')
+
+
+@app.task(name='tenderguru.execute')
+def execute(job_id):
+    catalog.initialize()
+    engine.snapshot('worker', {'process': os.getpid(), 'job': job_id})
+    job = engine.claim(job_id)
+    if job is None: return {'state': 'already_claimed'}
+    source = engine.source(job['source_id']) if job['kind'] == 'source' else None
+    urls = source_fetch.seeds(source) if source else [job['source_id']] if job['kind'] == 'document' else []
+    host = urlsplit(urls[0]).hostname if urls else job['kind']
+    lock = connection().lock('tenderguru:host:' + hashlib.sha256(str(host).encode()).hexdigest(),
+                              timeout=engine.LEASE_SECONDS, blocking_timeout=0)
+    acquired = False
+    try:
+        acquired = lock.acquire(blocking=False)
+        if not acquired:
+            engine.defer(job)
+            return {'state': 'deferred'}
+        result = work(job)
+        held = result.get('state') in {'human_verification', 'authorised_feed_required', 'compromised_domain'}
+        engine.finish(job, 'blocked' if held else 'succeeded', json.dumps(result, default=str))
+        return result
+    except Exception as error:
+        engine.finish(job, 'failed', type(error).__name__ + ': ' + str(error))
+        raise
+    finally:
+        if acquired:
+            try: lock.release()
+            except redis.exceptions.LockError: pass

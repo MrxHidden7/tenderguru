@@ -393,6 +393,11 @@ def extract_pages(pdf_bytes):
     with document:
         pages = [page.get_text() for page in list(document)[:MAX_PAGES]]
     if not any(text.strip() for text in pages):
+        if os.environ.get('TENDERGURU_OCR') == '1':
+            from .documents import pdf_pages
+            pages = pdf_pages(pdf_bytes, ocr=True)
+            if any(text.strip() for text in pages):
+                return pages
         raise DocumentError('The PDF has no text layer. Scanned documents need OCR, which is not configured.')
     return pages
 

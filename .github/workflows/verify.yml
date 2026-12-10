@@ -47,3 +47,17 @@ jobs:
       - run: npx expo export --platform all
         env:
           EXPO_NO_TELEMETRY: '1'
+  extraction-worker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f Dockerfile.worker -t tenderguru-worker:ci .
+      - name: Test real browser workers and Redis delivery
+        run: |
+          docker network create tenderguru-engine-test
+          docker run -d --name tenderguru-engine-redis --network tenderguru-engine-test redis:7.4-alpine
+          trap 'docker rm -f tenderguru-engine-redis; docker network rm tenderguru-engine-test' EXIT
+          docker run --rm --network tenderguru-engine-test --shm-size=512m \
+            -e TENDERGURU_REDIS_URL=redis://tenderguru-engine-redis:6379/0 \
+            -v "$PWD/tests:/tests:ro" --entrypoint python \
+            tenderguru-worker:ci /tests/worker_runtime.py
