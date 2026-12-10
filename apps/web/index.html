@@ -7,23 +7,34 @@
 <link rel="stylesheet" href="/assets/style.css"><script src="/assets/app.js" defer></script>
 </head>
 <body>
-<header><nav class="wrap"><a class="brand" href="/"><span class="mark" aria-hidden="true">T</span>TenderGuru</a>
-<div class="nav-actions"><a class="button" href="/workspace">My workspace</a><a class="button" href="/contractors">Contractors</a><a class="button" href="/analytics">Analytics</a><a class="button" href="/awards">Previous winners</a><a class="button" href="/assistant">Ask TenderGuru</a><a id="admin-link" class="button" href="/admin" hidden>Admin</a><button id="theme" aria-label="Toggle colour theme">Theme</button><button id="account" class="primary">Sign in</button></div></nav></header>
+<header class="site-head"><nav class="wrap" aria-label="Main"><a class="brand" href="/"><span class="mark" aria-hidden="true">T</span><span>Tender<b>Guru</b></span></a>
+<div id="nav-links" class="nav-links"><a href="/">Tenders</a><a href="/workspace">My workspace</a><a href="/contractors">Contractors</a><a href="/analytics">Analytics</a><a href="/awards">Previous winners</a><a href="/assistant">Ask TenderGuru</a><a id="admin-link" href="/admin" hidden>Admin</a></div>
+<div class="nav-tools"><button id="theme" class="icon-only" type="button" aria-label="Toggle colour theme"></button><button id="account" class="primary" type="button">Sign in</button><button id="menu-toggle" class="icon-only menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links" aria-label="Menu"></button></div></nav></header>
 <main>
-<section class="hero"><div class="wrap"><p class="eyebrow">WEST BENGAL PROCUREMENT</p><h1>Find your next<br>tender.</h1>
-<p class="subtitle">Search tender notices, open official documents, and share opportunities with your team.</p></div></section>
+<section class="hero"><div class="wrap"><p class="eyebrow">WEST BENGAL PROCUREMENT</p><h1>Find your next tender.</h1>
+<p class="subtitle">District tender notices from across West Bengal, with the official PDF, a closing countdown and one-tap sharing.</p>
+<ul id="hero-stats" class="hero-stats" hidden></ul></div></section>
 <div class="wrap workspace">
 <section id="explore" aria-label="Tender directory">
-<div class="toolbar"><button id="browse" class="active" aria-pressed="true">All tenders</button><button id="saved" aria-pressed="false">Saved tenders</button><button id="deadlines" aria-pressed="false">Deadlines</button></div>
+<div class="finder">
+<div class="toolbar" role="group" aria-label="Tender lists"><button id="browse" class="active" type="button" aria-pressed="true">All tenders</button><button id="saved" type="button" aria-pressed="false">Saved tenders</button><button id="deadlines" type="button" aria-pressed="false">Deadlines</button></div>
 <form id="filters" role="search">
-<label class="search">Search tenders<input id="q" name="q" type="search" placeholder="Search by authority, work or reference" maxlength="150"></label>
+<div class="search-row"><label class="search"><span class="visually-hidden">Search tenders</span><input id="q" name="q" type="search" placeholder="Search authority, work or reference" maxlength="150"></label><button type="submit" class="primary">Search</button></div>
+<div class="quick" role="group" aria-label="Quick filters">
+<button type="button" class="chip-toggle" data-field="status" data-value="Open" aria-pressed="false">Open now</button>
+<button type="button" class="chip-toggle" data-field="closing_within" data-value="7" aria-pressed="false">Closing in 7 days</button>
+<button type="button" class="chip-toggle" data-field="published_within" data-value="6" aria-pressed="false">New this week</button>
+<button type="button" class="chip-toggle" data-field="zero_emd" data-value="true" aria-pressed="false">Zero EMD</button>
+<button type="button" id="filter-toggle" class="chip-toggle filter-toggle" aria-expanded="false" aria-controls="filter-panel">Filters</button>
+</div>
+<div id="filter-panel" class="filter-panel">
 <div class="filter-row">
 <label>District<select id="district" name="district"><option value="">All districts</option></select></label>
 <label>Department<select id="department" name="department"><option value="">All departments</option></select></label>
 <label>Work type<select id="category" name="category"><option value="">All work types</option></select></label>
 <label>Status<select name="status"><option value="">Any status</option><option>Open</option><option>Upcoming</option><option>Closed</option><option>Corrigendum</option><option>Cancellation notice</option><option>Award notice</option></select></label>
-<label>Sort by<select name="sort"><option value="closing">Closing date</option><option value="latest">Latest opening</option><option value="relevance">Best match for my search</option></select></label>
-<button type="submit" class="primary">Search</button></div>
+<label>Sort by<select name="sort"><option value="closing">Closing soonest</option><option value="latest">Newest first</option><option value="relevance">Best match for my search</option></select></label>
+</div>
 <details class="advanced"><summary>Budget and deadline filters</summary><div class="directory-filters">
 <label>Minimum budget (₹)<input name="budget_min" type="number" min="0" step=".01"></label>
 <label>Maximum budget (₹)<input name="budget_max" type="number" min="0" step=".01"></label>
@@ -34,14 +45,16 @@
 <label>Closing<select name="closing_within"><option value="">Any time</option><option value="0">Today</option><option value="1">Today or tomorrow</option><option value="3">Within 3 days</option><option value="7">Within 7 days</option></select></label>
 <label>Minimum EMD<input name="emd_min" type="number" min="0" step=".01"></label>
 <label>Maximum EMD<input name="emd_max" type="number" min="0" step=".01"></label>
-<label><input name="zero_emd" type="checkbox" value="true"> Zero EMD only</label>
+<label class="check"><input name="zero_emd" type="checkbox" value="true"> Zero EMD only</label>
 </div></details>
+</div>
 </form>
-<div id="compare-bar" class="actions" hidden><span id="compare-count" role="status"></span><a id="compare-go" class="button primary" href="/compare">Compare these</a><button type="button" id="compare-clear">Clear selection</button></div>
-<div class="results-head"><h2 id="heading">Tender notices</h2><span id="count" role="status"></span><a id="export" class="button" href="/api/tenders.csv" download hidden>Download CSV</a></div>
-<p class="source">Official source links and capture dates appear on each notice.</p>
-<p id="notify-box" class="wrap" hidden><label><input type="checkbox" id="notify"> Remind me 3 days before saved or tracked tenders close</label> <span id="notify-note"></span> <button type="button" id="notify-verify" hidden>Send confirmation email</button></p>
-<div id="results" class="results"></div>
+</div>
+<div class="results-head"><div><h2 id="heading">Tender notices</h2><p class="source">Every card links to the official notice and its district source listing.</p></div>
+<div class="results-meta"><span id="count" role="status"></span><a id="export" class="button ghost" href="/api/tenders.csv" download hidden>Download CSV</a></div></div>
+<p id="notify-box" class="notify" hidden><label class="check"><input type="checkbox" id="notify"> Remind me 3 days before saved or tracked tenders close</label> <span id="notify-note"></span> <button type="button" id="notify-verify" hidden>Send confirmation email</button></p>
+<div id="results" class="results tender-grid"></div>
+<div id="compare-bar" class="compare-bar" hidden><span id="compare-count" role="status"></span><a id="compare-go" class="button primary" href="/compare">Compare these</a><button type="button" id="compare-clear">Clear</button></div>
 </section>
 <section id="detail" hidden></section>
 <section id="contractors-page" class="panel" hidden>
@@ -169,7 +182,8 @@
 </div>
 </section>
 </div></main>
-<footer class="wrap">TenderGuru <span>West Bengal procurement intelligence</span></footer>
+<footer class="site-foot"><div class="wrap"><span><b>TenderGuru</b> · West Bengal procurement intelligence</span><span>Always confirm dates, fees and eligibility in the official notice.</span></div></footer>
+<a id="fab" class="fab" href="/assistant" aria-label="Ask TenderGuru assistant"><span class="fab-text">Ask TenderGuru</span></a>
 <dialog id="auth"><form id="auth-form"><div class="dialog-head"><h2 id="auth-title">Sign in</h2><button type="button" id="dismiss" aria-label="Close">×</button></div>
 <label>Email<input name="email" type="email" autocomplete="email" required></label>
 <label>Password<input name="password" id="password" type="password" autocomplete="current-password" required minlength="12" maxlength="128"></label>

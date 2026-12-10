@@ -281,8 +281,13 @@ def tenders(request: Request, q: str = '', district: str = '', department: str =
     if sort == 'relevance' and terms:
         scores = insight.relevance(results, q)
         return sorted(results, key=lambda row: (-scores.get(row['id'], 0), row['closes'], row['id']))
-    key = 'opens' if sort == 'latest' else 'closes'
-    return sorted(results, key=lambda row: (row[key], row['id']), reverse=sort == 'latest')
+    if sort == 'latest':
+        return sorted(results, key=lambda row: (row['opens'], row['id']), reverse=True)
+    # Closing soonest: notices still open come first (soonest deadline first), then past ones, most recently closed first.
+    now = current.isoformat()
+    still_open = sorted((row for row in results if row['closes'] >= now), key=lambda row: (row['closes'], row['id']))
+    past = sorted((row for row in results if row['closes'] < now), key=lambda row: (row['closes'], row['id']), reverse=True)
+    return still_open + past
 
 
 CSV_COLUMNS = ('Reference', 'Title', 'Department', 'District', 'Status', 'Published', 'Closes', 'Budget type',

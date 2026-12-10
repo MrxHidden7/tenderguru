@@ -13,10 +13,34 @@ with sync_playwright() as playwright:
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.goto(base)
     expect(page.locator('.card')).to_have_count(7)
+    # names what sticks out, so a failure on another platform's fonts can be fixed without guessing
+    overflow = """() => document.documentElement.scrollWidth <= innerWidth ? '' :
+      [...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > innerWidth + 0.5 && !e.closest('.quick'))
+        .slice(0, 8).map(e => e.tagName + '.' + (e.getAttribute('class') || '') + ' right=' + Math.round(e.getBoundingClientRect().right)
+        + ' "' + (e.textContent || '').trim().slice(0, 25) + '"').join(' | ') || 'unknown element'"""
     for width in (360, 390, 768, 1024, 1440, 1920):
         page.set_viewport_size({'width': width, 'height': 900})
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), width
+        offenders = page.evaluate(overflow)
+        assert not offenders, f'{width}px overflows: {offenders}'
+    # phone: the site links sit behind a Menu button that opens, and closes with Escape
+    page.set_viewport_size({'width': 390, 'height': 800})
+    menu = page.get_by_role('button', name='Menu')
+    menu.click()
+    expect(menu).to_have_attribute('aria-expanded', 'true')
+    expect(page.get_by_role('link', name='Analytics')).to_be_visible()
+    page.keyboard.press('Escape')
+    expect(menu).to_have_attribute('aria-expanded', 'false')
+    expect(page.get_by_role('link', name='Analytics')).to_be_hidden()
     page.set_viewport_size({'width': 1440, 'height': 900})
+    # quick filter chips mirror the form and reload the list
+    chip = page.get_by_role('button', name='Open now')
+    chip.click()
+    expect(chip).to_have_attribute('aria-pressed', 'true')
+    expect(page.locator('select[name=status]')).to_have_value('Open')
+    chip.click()
+    expect(chip).to_have_attribute('aria-pressed', 'false')
+    expect(page.locator('select[name=status]')).to_have_value('')
+    expect(page.locator('.card')).to_have_count(7)
     page.get_by_role('searchbox').fill('Goalbari')
     page.get_by_role('button', name='Search', exact=True).click()
     expect(page.locator('.card')).to_have_count(2)
@@ -29,7 +53,10 @@ with sync_playwright() as playwright:
     first = page.locator('.card').first
     assert first.get_by_role('link', name='Official PDF').get_attribute('href').endswith('.pdf')
     assert 'Goalbari' in first.get_by_role('link', name='WhatsApp').get_attribute('href')
+    first.get_by_role('button', name='More actions').click()
+    expect(first.get_by_role('button', name='More actions')).to_have_attribute('aria-expanded', 'true')
     first.get_by_role('button', name='Copy link').click()
+    expect(first.get_by_role('button', name='Copy link')).to_be_hidden()
     expect(page.locator('#toast')).to_have_text('Tender link copied.')
     assert '/tenders/' in page.evaluate('navigator.clipboard.readText()')
     first.get_by_role('button', name='Save', exact=True).click()
@@ -39,7 +66,7 @@ with sync_playwright() as playwright:
     page.get_by_role('button', name='Create an account', exact=True).click()
     expect(page.get_by_role('button', name='Sign out')).to_be_visible()
     first.get_by_role('button', name='Save', exact=True).click()
-    expect(first.get_by_role('button', name='Unsave', exact=True)).to_be_visible()
+    expect(first.get_by_role('button', name='Saved', exact=True)).to_have_attribute('aria-pressed', 'true')
     page.get_by_role('button', name='Deadlines', exact=True).click()
     expect(page.get_by_role('heading', name='Saved tenders closing within 7 days')).to_be_visible()
     page.get_by_role('button', name='All tenders', exact=True).click()

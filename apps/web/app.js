@@ -82,52 +82,254 @@ function shareMessage(tender, url) {
   return ['TENDERGURU | TENDER OPPORTUNITY', ...rows.filter(([, value]) => value).map(([name, value]) => name + ': ' + value),
     'View Complete Tender:', url, 'Shared via TenderGuru'].join('\n');
 }
-function controls(tender) {
-  const path = '/tenders/' + tender.id;
-  const url = window.location.origin + path;
+// ---- visual language: icons, work-type artwork, dates, money, readable titles ----
+const SVGNS = 'http://www.w3.org/2000/svg';
+const ICONS = {
+  road: 'M8 3 4 21M16 3l4 18M12 4v3M12 10v3M12 16v4',
+  bridge: 'M2 18h20M4 18v-5M20 18v-5M2 13c3-6 17-6 20 0M8 18v-6M12 18v-7M16 18v-6',
+  building: 'M4 21V8l8-5 8 5v13M2 21h20M9 21v-5h6v5M8 11h.01M12 11h.01M16 11h.01',
+  water: 'M12 3s-6 7-6 11a6 6 0 0 0 12 0c0-4-6-11-6-11zM9.5 14.5A2.5 2.5 0 0 0 12 17',
+  power: 'M13 2 4 14h7l-1 8 9-12h-7z',
+  health: 'M9 3h6v6h6v6h-6v6H9v-6H3V9h6z',
+  tech: 'M3 4h18v12H3zM8 20h8M12 16v4',
+  services: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8',
+  transport: 'M1 5h13v11H1zM14 9h4l4 4v3h-8M5.5 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17.5 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
+  farm: 'M12 21V11M12 11C12 7 9 4 5 4c0 4 3 7 7 7zM12 14c0-3.5 3-6 7-6 0 3.5-3 6-7 6z',
+  supplies: 'M3 7.5 12 3l9 4.5v9L12 21l-9-4.5zM3 7.5l9 4.5 9-4.5M12 12v9',
+  repair: 'M15 3.5a5 5 0 0 0-5.3 6.6L3.5 16.3a1.8 1.8 0 0 0 0 2.5l1.7 1.7a1.8 1.8 0 0 0 2.5 0l6.2-6.2A5 5 0 0 0 20.5 9l-3 3-3-.5-.5-3 3-3a5 5 0 0 0-2-2z',
+  education: 'M22 9 12 4 2 9l10 5 10-5zM6 11v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5M22 9v6',
+  welfare: 'M12 20s-8-4.6-8-10.2A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8 2.8C20 15.4 12 20 12 20z',
+  gov: 'M3 21h18M5 21v-9M9.5 21v-9M14.5 21v-9M19 21v-9M2 10 12 3l10 7z',
+  amend: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
+  cancel: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8.5 8.5l7 7M15.5 8.5l-7 7',
+  award: 'M12 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM8.5 13.5 7 22l5-3 5 3-1.5-8.5',
+  other: 'M6 2h8l5 5v15H6zM14 2v5h5M9 12h7M9 16h5',
+  whatsapp: 'M20.5 11.6a8.5 8.5 0 0 1-12.6 7.5L3.5 20.5l1.4-4.2a8.5 8.5 0 1 1 15.6-4.7zM9 8.4c-.4 2.9 3.6 6.9 6.6 6.6l1.2-1.5-2.1-1-.9.9c-1-.4-2.3-1.7-2.7-2.7l.9-.9-1-2.1z',
+  bookmark: 'M6 3h12v18l-6-4.5L6 21z',
+  compare: 'M4 7h13M14 4l3 3-3 3M20 17H7M10 14l-3 3 3 3',
+  pdf: 'M6 2h8l5 5v15H6zM14 2v5h5M12 11v6M9 14.5l3 3 3-3',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
+  share: 'M4 13v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6M16 7l-4-4-4 4M12 3v12',
+  link: 'M10 14a4.5 4.5 0 0 0 6.4 0l3.2-3.2a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3.2 3.2a4.5 4.5 0 0 0 6.4 6.4l1-1',
+  copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
+  moon: 'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z',
+  sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
+  menu: 'M4 6h16M4 12h16M4 18h16',
+  close: 'M6 6l12 12M18 6 6 18',
+  search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',
+  chat: 'M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.4A8.5 8.5 0 1 1 21 11.5zM8 11.5h.01M12 11.5h.01M16 11.5h.01',
+  back: 'M15 18l-6-6 6-6',
+  calendar: 'M4 5h16v16H4zM4 10h16M9 3v4M15 3v4',
+  briefcase: 'M3 7h18v13H3zM8 7V4h8v3M3 13h18',
+  ask: 'M12 21a9 9 0 1 0-9-9c0 1.6.4 3.1 1.1 4.4L3 21l4.6-1.1A9 9 0 0 0 12 21zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.2M12 16.5h.01',
+  external: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5'
+};
+function icon(name, className = 'ic') {
+  const svg = document.createElementNS(SVGNS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  svg.setAttribute('class', className);
+  const path = document.createElementNS(SVGNS, 'path');
+  path.setAttribute('d', ICONS[name] || ICONS.other);
+  svg.append(path);
+  return svg;
+}
+function iconButton(name, text, className = 'act') {
+  const element = node('button', null, className);
+  element.type = 'button';
+  element.append(icon(name));
+  if (text) element.append(node('span', text));
+  return element;
+}
+function iconLink(name, text, href, className = 'button act') {
+  const element = link('', href, className);
+  element.append(icon(name), node('span', text));
+  return element;
+}
+const CATEGORY_FAMILY = {};
+for (const [family, slugs] of Object.entries({
+  road: ['road-construction'], bridge: ['bridge-construction'], building: ['building-construction', 'civil-construction'],
+  water: ['drainage', 'sewerage', 'pipeline-works', 'water-supply', 'irrigation'], power: ['solar-energy', 'renewable-energy', 'electrical-works', 'mechanical-works'],
+  health: ['medical-equipment', 'pharmaceuticals', 'hospital-services', 'laboratory-equipment'], tech: ['cctv', 'networking', 'computer-hardware', 'it-and-software'],
+  services: ['security-services', 'housekeeping', 'manpower-supply', 'facility-management', 'consultancy', 'engineering-services'],
+  transport: ['vehicle-hiring', 'transportation'], farm: ['agricultural-equipment', 'food-supply'],
+  supplies: ['printing', 'stationery', 'furniture', 'goods-supply', 'industrial-equipment'], repair: ['repair-and-maintenance']})) {
+  for (const slug of slugs) CATEGORY_FAMILY[slug] = family;
+}
+const FAMILY_LABEL = {road: 'Roads', bridge: 'Bridges', building: 'Buildings', water: 'Water', power: 'Power', health: 'Health', tech: 'Tech',
+  services: 'Services', transport: 'Transport', farm: 'Agri & food', supplies: 'Supplies', repair: 'Repairs'};
+const DEPARTMENT_FAMILY = [[/public works/i, 'building'], [/public health engineering|irrigation|water resources/i, 'water'], [/^power$|renewable/i, 'power'],
+  [/health/i, 'health'], [/information technology|science and technology/i, 'tech'], [/^transport$/i, 'transport'],
+  [/agricultur|animal|fisheries|food|forests|horticulture/i, 'farm'], [/education|library/i, 'education'],
+  [/women|backward|minority|tribal|labour|self help|youth/i, 'welfare'], [/./, 'gov']];
+const DEPARTMENT_SHORT = {'Public Works': 'PWD', 'Public Health Engineering': 'PHE', 'Panchayats and Rural Development': 'Panchayat',
+  'Urban Development and Municipal Affairs': 'Urban dev.', 'Health and Family Welfare': 'Health', 'Irrigation and Waterways': 'Irrigation',
+  'Women and Child Development and Social Welfare': 'Women & child', 'School Education': 'Schools', 'Higher Education': 'Higher edu.',
+  'Non-Conventional and Renewable Energy Sources': 'Renewables', 'Information Technology and Electronics': 'IT', 'Disaster Management and Civil Defence': 'Disaster',
+  'Land and Land Reforms and Refugee Relief and Rehabilitation': 'Land', 'Technical Education, Training and Skill Development': 'Skills',
+  'Water Resources Investigation and Development': 'Water res.', 'Food Processing Industries and Horticulture': 'Horticulture'};
+const NOTICE = {'Tender notice': {label: 'Tender', tone: ''}, 'Corrigendum': {label: 'Corrigendum', tone: 'warn', family: 'amend'},
+  'Cancellation notice': {label: 'Cancelled', tone: 'danger', family: 'cancel'}, 'Award notice': {label: 'Award', tone: 'violet', family: 'award'}};
+const classified = department => department && department !== 'Unclassified';
+function art(tender) {
+  const notice = NOTICE[tender.notice_type];
+  let family = notice?.family, label = notice?.label;
+  if (!family) {
+    family = CATEGORY_FAMILY[(tender.categories || [])[0]];
+    label = FAMILY_LABEL[family];
+  }
+  if (!family && classified(tender.department)) {
+    family = DEPARTMENT_FAMILY.find(([pattern]) => pattern.test(tender.department))[1];
+    label = DEPARTMENT_SHORT[tender.department] || tender.department.split(/,| and /)[0];
+  }
+  const tile = node('div', null, 'art');
+  tile.dataset.family = family || 'other';
+  tile.setAttribute('aria-hidden', 'true');
+  tile.append(icon(family || 'other'), node('span', label || 'Tender'));
+  return tile;
+}
+const isoToday = () => { const now = new Date(); return new Date(now.getTime() - now.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+const dayGap = (from, to) => Math.round((Date.parse(to + 'T00:00:00Z') - Date.parse(from + 'T00:00:00Z')) / 864e5);
+const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
+function timing(tender) {
+  const today = isoToday(), left = dayGap(today, tender.closes);
+  if (tender.status === 'Upcoming') {
+    const until = dayGap(today, tender.opens);
+    return {k: 'Opens in', v: until <= 0 ? 'Today' : plural(until, 'day'), tone: 'info', p: 0};
+  }
+  if (left < 0) return {k: 'Status', v: 'Closed', tone: '', closed: true};
+  const total = Math.max(1, dayGap(tender.opens, tender.closes));
+  const p = Math.round(Math.min(total, Math.max(0, dayGap(tender.opens, today))) / total * 100);
+  if (left === 0) return {k: 'Closes', v: 'Today', tone: 'danger', p: 100};
+  return {k: 'Closes in', v: plural(left, 'day'), tone: left <= 3 ? 'danger' : left <= 7 ? 'warn' : 'ok', p};
+}
+function shortInr(value) {
+  const n = Number(value), trim = x => x.toFixed(2).replace(/\.?0+$/, '');
+  if (n >= 1e7) return '₹' + trim(n / 1e7) + ' Cr';
+  if (n >= 1e5) return '₹' + trim(n / 1e5) + ' L';
+  return '₹' + Math.round(n).toLocaleString('en-IN');
+}
+function valueInfo(tender) {
+  const budget = tender.budget;
+  if (!budget.amount) return {k: 'Value', v: 'Not stated', none: true, title: 'The listing does not state a value. Check the official PDF.'};
+  return {k: 'Tender value', v: shortInr(budget.amount), sub: budget.label === 'Estimated Budget' ? 'Estimated from EMD' : 'Official',
+    title: budget.emd_percentage ? 'Estimated from EMD at ' + budget.emd_percentage + '%. Actual value may differ.' : ''};
+}
+// Many district listings are typed in capitals. Show them in title case, keeping acronyms such as PWD or WBSEDCL.
+const KEEP_UPPER = new Set(('PWD PHE PHED NHAI KMDA KMC HMC BMC CMOH ICDS PMAY PMGSY MGNREGS MGNREGA BDO SDO SDM ADM DM NIT NIQ NIB EOI RFP RFQ BOQ EMD GST ' +
+  'CCTV LED RCC PCC HDPE UPVC PVC SITC AMC CAMC ICT UPS ICU OPD IPD PHC CHC BPHC SHG SC ST OBC HT LT BT CC MS GI DI ISI ISO LPG CNG AC DG IT NH SH ' +
+  'MDR ODR WB ZP GP PS II III IV VI VII VIII IX XI XII').split(' '));
+const SMALL_WORDS = new Set('a an and as at by for from in into is of on or per the to via with cum under upto'.split(' '));
+// Some sources were decoded with the wrong character set, turning a dash into "â" plus control characters.
+const tidy = text => String(text || '').replace(/â[\u0080-\u009f]{0,2}/g, '–').replace(/[\u0080-\u009f]/g, '');
+function niceTitle(text) {
+  const raw = tidy(text), letters = raw.replace(/[^A-Za-z]/g, '');
+  if (letters.length < 12 || letters.replace(/[^A-Z]/g, '').length / letters.length < 0.6) return raw;
+  let first = true;
+  return raw.replace(/[A-Za-z][A-Za-z']*/g, (word, at, whole) => {
+    const opening = first;
+    first = false;
+    const code = whole[at - 1] === '/' || whole[at + word.length] === '/';  // reference codes such as 05/BDO/KTR
+    if (/[a-z]/.test(word) || code || KEEP_UPPER.has(word) || (word.length >= 4 && !/[AEIOU]/.test(word))) return word;
+    const lower = word.toLowerCase();
+    if (!opening && SMALL_WORDS.has(lower)) return lower;
+    if (word.length <= 2 && !SMALL_WORDS.has(lower) && word !== 'NO') return word;
+    return lower[0].toUpperCase() + lower.slice(1);
+  });
+}
+// Some listings repeat the title inside the reference; show only the reference part.
+function cleanRef(tender) {
+  let ref = tidy(tender.reference);
+  const start = tidy(tender.title).toLowerCase().slice(0, 25);
+  const at = start ? ref.toLowerCase().indexOf(start) : -1;
+  if (at > 8) ref = ref.slice(0, at);
+  return ref.replace(/[\s\-–—,:;.]+$/u, '').trim() || tidy(tender.reference);
+}
+function closeMenus() {
+  for (const menu of document.querySelectorAll('.menu:not([hidden])')) {
+    menu.hidden = true;
+    menu.previousElementSibling?.setAttribute('aria-expanded', 'false');
+  }
+}
+function moreMenu(items) {
+  const wrap = node('div', null, 'more-wrap');
+  const toggle = iconButton('more', '', '');
+  toggle.setAttribute('aria-label', 'More actions');
+  toggle.setAttribute('aria-expanded', 'false');
+  const menu = node('div', null, 'menu');
+  menu.hidden = true;
+  menu.append(...items);
+  toggle.addEventListener('click', event => {
+    event.stopPropagation();
+    const opening = menu.hidden;
+    closeMenus();
+    menu.hidden = !opening;
+    toggle.setAttribute('aria-expanded', String(opening));
+    if (opening) menu.querySelector('button, a')?.focus();
+  });
+  menu.addEventListener('click', () => closeMenus());
+  wrap.append(toggle, menu);
+  return wrap;
+}
+document.addEventListener('click', event => { if (!event.composedPath().some(item => item.classList?.contains('more-wrap'))) closeMenus(); });
+function tenderActions(tender) {
+  const url = window.location.origin + '/tenders/' + tender.id;
   const summary = shareMessage(tender, url);
-  const actions = node('div', null, 'actions');
-  const save = button(savedIds.has(tender.id) ? 'Unsave' : 'Save', async () => {
+  const copy = async (text, done) => {
+    try { await navigator.clipboard.writeText(text); announce(done); }
+    catch { announce('Copy was blocked. Open the tender and copy the URL from your address bar.'); }
+  };
+  const save = iconButton('bookmark', '');
+  const paintSave = () => {
+    const saved = savedIds.has(tender.id);
+    save.setAttribute('aria-pressed', String(saved));
+    save.replaceChildren(icon('bookmark'), node('span', saved ? 'Saved' : 'Save'));
+  };
+  paintSave();
+  save.addEventListener('click', async () => {
     if (!account) { el('auth').showModal(); return; }
     save.disabled = true;
     try {
-      const result = await api('/saved/' + tender.id, {method:savedIds.has(tender.id) ? 'DELETE' : 'PUT'});
+      const result = await api('/saved/' + tender.id, {method: savedIds.has(tender.id) ? 'DELETE' : 'PUT'});
       if (result.saved) savedIds.add(tender.id);
       else savedIds.delete(tender.id);
-      save.textContent = result.saved ? 'Unsave' : 'Save';
+      paintSave();
       if (currentTab !== 'browse') await load();
       announce(result.saved ? 'Tender saved.' : 'Tender removed.');
     } catch(error) { announce(error.message); }
     finally { save.disabled = false; }
   });
-  const copy = async (text, done) => {
-    try { await navigator.clipboard.writeText(text); announce(done); }
-    catch { announce('Copy was blocked. Open the tender and copy the URL from your address bar.'); }
-  };
-  const copyLink = button('Copy link', () => copy(url, 'Tender link copied.'));
-  const copySummary = button('Copy summary', () => copy(summary, 'Tender summary copied.'));
-  const share = button('Share', async () => {
-    if (!navigator.share) { await copy(summary, 'Sharing is not available here, so the summary was copied.'); return; }
-    try { await navigator.share({title: tender.title, text: summary, url}); }
-    catch (error) { if (error.name !== 'AbortError') announce('Sharing failed. Use Copy link instead.'); }
-  });
-  const whatsapp = link('WhatsApp', 'https://wa.me/?text=' + encodeURIComponent(summary), 'button');
-  const documentLink = link('Official PDF', tender.document, 'button');
-  for (const external of [whatsapp, documentLink]) {
-    external.target = '_blank';
-    external.rel = 'noopener noreferrer';
-  }
-  whatsapp.setAttribute('aria-label', 'Share on WhatsApp: ' + tender.title);
-  const compareToggle = button(compareIds().includes(tender.id) ? 'Remove from comparison' : 'Compare', () => {
+  const compare = iconButton('compare', 'Compare');
+  compare.setAttribute('aria-label', 'Compare: ' + tender.title);
+  compare.setAttribute('aria-pressed', String(compareIds().includes(tender.id)));
+  compare.addEventListener('click', () => {
     const list = compareIds();
     if (list.includes(tender.id)) setCompare(list.filter(id => id !== tender.id));
     else if (list.length >= 4) { announce('You can compare up to 4 tenders. Remove one first.'); return; }
     else setCompare([...list, tender.id]);
-    compareToggle.textContent = compareIds().includes(tender.id) ? 'Remove from comparison' : 'Compare';
+    compare.setAttribute('aria-pressed', String(compareIds().includes(tender.id)));
   });
-  compareToggle.setAttribute('aria-label', 'Compare: ' + tender.title);
-  actions.append(whatsapp, share, copyLink, copySummary, documentLink, compareToggle, save);
-  return actions;
+  const pdf = iconLink('pdf', 'PDF', tender.document);
+  pdf.setAttribute('aria-label', 'Official PDF');
+  const whatsapp = link('', 'https://wa.me/?text=' + encodeURIComponent(summary), 'wa');
+  whatsapp.append(icon('whatsapp'));
+  whatsapp.setAttribute('aria-label', 'Share on WhatsApp: ' + tender.title);
+  for (const external of [whatsapp, pdf]) {
+    external.target = '_blank';
+    external.rel = 'noopener noreferrer';
+  }
+  const share = iconButton('share', 'Share');
+  share.addEventListener('click', async () => {
+    if (!navigator.share) { await copy(summary, 'Sharing is not available here, so the summary was copied.'); return; }
+    try { await navigator.share({title: tender.title, text: summary, url}); }
+    catch (error) { if (error.name !== 'AbortError') announce('Sharing failed. Use Copy link instead.'); }
+  });
+  const copyLink = iconButton('link', 'Copy link');
+  copyLink.addEventListener('click', () => copy(url, 'Tender link copied.'));
+  const copySummary = iconButton('copy', 'Copy summary');
+  copySummary.addEventListener('click', () => copy(summary, 'Tender summary copied.'));
+  return {save, compare, pdf, whatsapp, share, copyLink, copySummary};
 }
 const levelText = {high: 'High', moderate: 'Moderate', low: 'Low'};
 const statusText = {meets: 'Meets', does_not_meet: 'Does not meet', not_confirmed: 'Not confirmed', unknown: 'Add your details', manual_check: 'Check manually'};
@@ -229,36 +431,141 @@ function aiPanel(tender) {
   }).catch(() => {});
   return panel;
 }
-function record(tender, detail = false) {
-  const article = node('article', null, 'card');
-  const title = node(detail ? 'h2' : 'h3');
-  if (detail) title.textContent = tender.title;
-  else title.append(link(tender.title, '/tenders/' + tender.id));
-  const fields = node('div', null, 'fields');
-  fields.append(node('p', tender.district + ' · ' + departmentText(tender), 'meta'),
-                ...(tender.work_types?.length ? [node('p', 'Work: ' + workTypeText(tender), 'meta')] : []),
-                ...(tender.work_summary ? [node('p', tender.work_summary.text + ' (AI-read from the document, page ' + tender.work_summary.page + '; check the source)', 'meta')] : []),
-                node('p', 'Reference ' + tender.reference, 'meta'),
-                node('p', 'Listing closes ' + dateText(tender.closes), 'meta'));
-  const financial = node('strong', money(tender));
-  if (tender.budget.emd_percentage) financial.title = 'Estimated from EMD at ' + tender.budget.emd_percentage + '%. Actual value may differ.';
-  article.append(node('span', tender.status, 'badge'), title, fields, financial, controls(tender));
-  if (detail) article.append(button('Open bid workspace', () => {
-    window.location.assign('/workspace?tender=' + encodeURIComponent(tender.id));
-  }));
-  if (detail && tender.documents?.length > 1) {
+function statusPill(tender, when) {
+  let text = tender.status, tone = 'neutral';
+  if (tender.status === 'Open') {
+    tone = when.tone === 'danger' ? 'danger' : 'ok';
+    if (when.v === 'Today') text = 'Closes today';
+    else if (when.tone === 'danger') text = 'Closing soon';
+  } else if (tender.status === 'Upcoming') tone = '';
+  else if (NOTICE[tender.status]) { tone = NOTICE[tender.status].tone; text = tender.status === 'Cancellation notice' ? 'Cancelled' : tender.status; }
+  return node('span', text, ('pill status ' + tone).trim());
+}
+function stat(info, extra = '') {
+  const box = node('div', null, ('stat ' + extra + (info.tone ? ' tone-' + info.tone : '')).trim());
+  const value = node('dd', info.v, info.none ? 'none' : '');
+  if (info.sub) value.append(node('small', info.sub));
+  if (info.title) box.title = info.title;
+  box.append(node('dt', info.k), value);
+  return box;
+}
+function windowBar(when) {
+  if (when.closed || when.p === undefined) return null;
+  const bar = node('div', null, 'window' + (when.tone ? ' tone-' + when.tone : ''));
+  bar.setAttribute('aria-hidden', 'true');
+  const fill = node('span');
+  fill.style.setProperty('--p', when.p + '%');
+  bar.append(fill);
+  return bar;
+}
+function departmentLine(tender) {
+  if (!classified(tender.department)) return null;
+  const line = node('p', tender.department, 'tc-dept');
+  const basis = tender.department_basis;
+  if (basis && basis.method !== 'operator') {
+    line.append(' ', node('small', String(basis.method).startsWith('ai-read') ? '· read from PDF' : '· inferred'));
+    line.title = departmentText(tender);
+  }
+  return line;
+}
+function tags(tender) {
+  const row = node('div', null, 'tc-tags');
+  for (const type of (tender.work_types || []).slice(0, 3)) row.append(node('span', type, 'tag'));
+  return row.childElementCount ? row : null;
+}
+function tenderCard(tender) {
+  const when = timing(tender);
+  const article = node('article', null, 'card tender-card');
+  const head = node('div', null, 'tc-head');
+  const meta = node('div', null, 'tc-meta');
+  meta.append(statusPill(tender, when), node('span', tender.district, 'where'));
+  const title = node('h3', null, 'tc-title');
+  const open = link(niceTitle(tender.title), '/tenders/' + tender.id);
+  open.title = tender.title;
+  title.append(open);
+  head.append(meta, ...[departmentLine(tender)].filter(Boolean), title);
+  const top = node('div', null, 'tc-top');
+  top.append(art(tender), head);
+  const actions = tenderActions(tender);
+  const stats = node('dl', null, 'tc-stats');
+  const value = valueInfo(tender), closes = {k: 'Closes', v: dateText(tender.closes)};
+  const third = when.closed ? {k: 'Published', v: dateText(tender.opens)} : when;
+  // Most district listings print no value; then the deadline leads and the value points to the PDF.
+  if (value.none) stats.append(stat(closes, 'lead'), stat(third), stat({k: 'Value', v: 'In PDF', none: true, title: value.title}));
+  else stats.append(stat(value, 'lead'), stat(closes), stat(third));
+  const row = node('div', null, 'tc-actions');
+  row.append(actions.save, actions.compare, actions.pdf, moreMenu([actions.share, actions.copyLink, actions.copySummary]));
+  const ref = node('p', 'Ref ' + cleanRef(tender), 'tc-ref');
+  ref.title = tender.reference;
+  article.append(actions.whatsapp, top, ...[tags(tender)].filter(Boolean), ref, stats, ...[windowBar(when)].filter(Boolean), row);
+  return article;
+}
+function section(heading, ...children) {
+  const part = node('section', null, 'detail-section');
+  part.append(node('h3', heading), ...children);
+  return part;
+}
+function tenderDetail(tender) {
+  const when = timing(tender);
+  const article = node('article', null, 'card tender-card tender-detail');
+  const head = node('div', null, 'tc-head');
+  const meta = node('div', null, 'tc-meta');
+  meta.append(statusPill(tender, when), node('span', tender.district + ' district', 'where'));
+  const title = node('h2', niceTitle(tender.title));
+  head.append(meta, ...[departmentLine(tender)].filter(Boolean));
+  const top = node('div', null, 'tc-top');
+  top.append(art(tender), head);
+  const stats = node('dl', null, 'detail-stats');
+  const value = valueInfo(tender);
+  const closes = stat({k: 'Closes', v: dateText(tender.closes), sub: when.closed ? 'Closed' : when.k + ' ' + when.v.toLowerCase(), tone: when.tone}, 'lead');
+  if (value.none) stats.append(closes, stat({k: 'Published', v: dateText(tender.opens)}), stat({k: 'District', v: tender.district}), stat(value));
+  else stats.append(stat(value, 'lead'), closes, stat({k: 'Published', v: dateText(tender.opens)}), stat({k: 'District', v: tender.district}));
+  const actions = tenderActions(tender);
+  const whatsapp = actions.whatsapp;
+  whatsapp.className = 'button act';
+  whatsapp.append(node('span', 'WhatsApp'));
+  const toolbar = node('div', null, 'detail-actions');
+  toolbar.append(actions.save, actions.compare, whatsapp, actions.pdf, actions.share, actions.copyLink, actions.copySummary);
+  actions.pdf.lastChild.textContent = 'Official PDF';
+  const next = node('div', null, 'detail-actions');
+  const workspace = iconButton('briefcase', 'Open bid workspace', 'act main');
+  workspace.addEventListener('click', () => window.location.assign('/workspace?tender=' + encodeURIComponent(tender.id)));
+  next.append(workspace, iconLink('calendar', 'Add deadline to calendar', '/api/calendar/' + tender.id), iconLink('ask', 'Ask about this notice', '/assistant?tender=' + tender.id));
+  const facts = node('dl', null, 'facts');
+  const fact = (name, value) => { const row = node('div'); row.append(node('dt', name), node('dd', value)); facts.append(row); };
+  fact('Reference', tender.reference);
+  fact('Department', classified(tender.department) ? departmentText(tender) : 'Not identified yet');
+  fact('Work type', tender.work_types?.length ? workTypeText(tender) : 'Not identified yet');
+  fact('Notice type', tender.notice_type || 'Tender notice');
+  fact('Value basis', tender.budget.amount ? (tender.budget.estimated ? 'Estimated from EMD' + (tender.budget.emd_percentage ? ' at ' + tender.budget.emd_percentage + '%' : '') + '. Actual value may differ.' : 'Official value from the notice.') : (tender.budget.reason || 'Not stated in the listing.'));
+  if (tender.title !== niceTitle(tender.title)) fact('Title as published', tender.title);
+  article.append(top, title, ...[tags(tender)].filter(Boolean), stats, ...[windowBar(when)].filter(Boolean), toolbar, next);
+  if (tender.work_summary) article.append(section('Work summary', node('p', tender.work_summary.text),
+    node('p', 'AI-read from the document, page ' + tender.work_summary.page + '. Check the source.', 'meta')));
+  article.append(section('Notice details', facts));
+  if (tender.documents?.length > 1) {
     const attachments = node('ul');
     for (const [index, url] of tender.documents.entries()) {
       const item = node('li');
       item.append(link('Official attachment ' + (index + 1), url));
       attachments.append(item);
     }
-    article.append(attachments);
+    article.append(section('Official attachments', attachments));
   }
-  if (detail) article.append(aiPanel(tender), corrigendaPanel(tender), changesPanel(tender), similarPanel(tender));
-  if (detail && account) article.append(teamSharePanel(tender), link('Attach a document to this tender', '/workspace?tender=' + encodeURIComponent(tender.id) + '#vault'));
-  if (detail) article.append(link('Add deadline to calendar', '/api/calendar/' + tender.id), link('Ask about this notice', '/assistant?tender=' + tender.id), link(tender.district + ' District source listing', tender.source), node('p', 'Snapshot checked ' + dateText(tender.checked) + '. Confirm submission times and changes in the official notice.', 'meta'));
+  article.append(aiPanel(tender), corrigendaPanel(tender), changesPanel(tender), similarPanel(tender));
+  if (account) article.append(teamSharePanel(tender), link('Attach a document to this tender', '/workspace?tender=' + encodeURIComponent(tender.id) + '#vault'));
+  const sources = node('div', null, 'links');
+  sources.append(link(tender.district + ' District source listing', tender.source));
+  article.append(section('Source', sources, node('p', 'Snapshot checked ' + dateText(tender.checked) + '. Confirm submission times and changes in the official notice.', 'meta')));
   return article;
+}
+function record(tender, detail = false) {
+  return detail ? tenderDetail(tender) : tenderCard(tender);
+}
+function backLink() {
+  const back = link('', '/', 'back');
+  back.append(icon('back'), node('span', 'Back to tender search'));
+  return back;
 }
 async function load() {
   if (activePage) {
@@ -285,17 +592,21 @@ async function load() {
     try {
       const tender = await api('/tenders/' + detailId);
       document.title = tender.reference + ' · TenderGuru';
-      el('detail').replaceChildren(link('Back to tender search', '/'), record(tender, true));
-    } catch(error) { el('detail').replaceChildren(link('Back to tender search', '/'), node('p', error.message)); }
+      el('detail').replaceChildren(backLink(), record(tender, true));
+    } catch(error) { el('detail').replaceChildren(backLink(), node('p', error.message, 'empty')); }
     return;
   }
   el('heading').textContent = {saved:'Saved tenders', browse:'Tender notices', deadlines:'Saved tenders closing within 7 days'}[currentTab];
   const params = currentTab === 'saved' ? new URLSearchParams({saved:'true'}) : new URLSearchParams(new FormData(el('filters')));
   for (const [key, value] of [...params]) if (!value) params.delete(key);
   el('count').textContent = 'Loading…';
+  syncQuick();
+  if (!el('results').childElementCount) el('results').replaceChildren(...Array.from({length: 4}, () => node('div', null, 'skeleton')));
+  el('results').setAttribute('aria-busy', 'true');
   try {
     const rows = await api(currentTab === 'deadlines' ? '/deadlines' : '/tenders?' + params);
     if (version !== loadVersion) return;
+    el('results').removeAttribute('aria-busy');
     el('count').textContent = rows.length + (rows.length === 1 ? ' notice' : ' notices');
     el('export').hidden = !rows.length || currentTab === 'deadlines';
     el('export').href = '/api/tenders.csv?' + params;
@@ -303,6 +614,7 @@ async function load() {
       [node('p', {saved:'You have no saved tenders.', deadlines:'No saved tenders close within 7 days.', browse:'No notices match these filters.'}[currentTab], 'empty')]));
   } catch(error) {
     if (version !== loadVersion) return;
+    el('results').removeAttribute('aria-busy');
     el('count').textContent = '';
     el('export').hidden = true;
     el('results').replaceChildren(node('p', error.message, 'empty'));
@@ -411,8 +723,69 @@ if (verifyToken) {
     .then(() => announce('Email confirmed. Thank you.'), error => announce(error.message))
     .finally(() => history.replaceState(null, '', location.pathname));
 }const theme = document.documentElement.dataset;
-theme.theme = localStorage.getItem('theme') || 'light';
-el('theme').onclick = () => { theme.theme = theme.theme === 'dark' ? 'light' : 'dark'; localStorage.setItem('theme', theme.theme); };
+theme.theme = localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+const paintTheme = () => el('theme').replaceChildren(icon(theme.theme === 'dark' ? 'sun' : 'moon'));
+paintTheme();
+el('theme').onclick = () => { theme.theme = theme.theme === 'dark' ? 'light' : 'dark'; localStorage.setItem('theme', theme.theme); paintTheme(); };
+
+// ---- header menu, quick filters, hero numbers, floating assistant ----
+ICONS.filter = 'M3 5h18l-7 8.5V19l-4 2v-7.5z';
+const navLinks = el('nav-links'), menuToggle = el('menu-toggle');
+function setMenu(open) {
+  navLinks.classList.toggle('open', open);
+  menuToggle.setAttribute('aria-expanded', String(open));
+  menuToggle.replaceChildren(icon(open ? 'close' : 'menu'));
+}
+setMenu(false);
+menuToggle.addEventListener('click', () => setMenu(!navLinks.classList.contains('open')));
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape') return;
+  const menu = document.querySelector('.menu:not([hidden])');
+  if (menu) { closeMenus(); menu.previousElementSibling?.focus(); }
+  if (navLinks.classList.contains('open')) { setMenu(false); menuToggle.focus(); }
+});
+// composedPath, not target.closest: the toggle swaps its icon on click, which detaches the clicked element.
+document.addEventListener('click', event => {
+  if (navLinks.classList.contains('open') && !event.composedPath().includes(document.querySelector('.site-head'))) setMenu(false);
+});
+const herePath = contractorId ? '/contractors' : detailId ? '/' : window.location.pathname;
+for (const item of navLinks.querySelectorAll('a')) if (item.getAttribute('href') === herePath) item.setAttribute('aria-current', 'page');
+document.querySelector('#filters .search').prepend(icon('search'));
+el('fab').prepend(icon('chat'));
+el('fab').hidden = activePage === 'assistant';
+const quickChips = [...document.querySelectorAll('.chip-toggle[data-field]')];
+const filterFields = ['district', 'department', 'category', 'status', 'budget_min', 'budget_max', 'budget_type', 'closes_from', 'closes_to',
+  'published_within', 'closing_within', 'emd_min', 'emd_max', 'zero_emd'];
+function syncQuick() {
+  const form = el('filters').elements;
+  for (const chip of quickChips) {
+    const field = form[chip.dataset.field];
+    chip.setAttribute('aria-pressed', String(field.type === 'checkbox' ? field.checked : field.value === chip.dataset.value));
+  }
+  const active = filterFields.filter(name => { const field = form[name]; return field && (field.type === 'checkbox' ? field.checked : field.value); }).length;
+  const toggle = el('filter-toggle');
+  toggle.replaceChildren(icon('filter'), node('span', 'Filters'), ...(active ? [node('span', String(active), 'count')] : []));
+  toggle.setAttribute('aria-label', active ? 'Filters, ' + active + ' active' : 'Filters');
+}
+for (const chip of quickChips) chip.addEventListener('click', () => {
+  const field = el('filters').elements[chip.dataset.field];
+  const on = chip.getAttribute('aria-pressed') === 'true';
+  if (field.type === 'checkbox') field.checked = !on;
+  else field.value = on ? '' : chip.dataset.value;
+  load();
+});
+el('filters').addEventListener('change', event => { if (event.target.matches('select, input[type=checkbox]')) load(); });
+el('filter-toggle').addEventListener('click', () => {
+  const open = el('filter-panel').classList.toggle('open');
+  el('filter-toggle').setAttribute('aria-expanded', String(open));
+});
+syncQuick();
+if (!activePage && !detailId && !contractorId) api('/analytics').then(data => {
+  const totals = data.totals, list = el('hero-stats');
+  list.replaceChildren(...[[totals.open, 'open tenders'], [totals.closing_in_7_days, 'close this week'], [totals.districts_with_open_tenders, 'districts']]
+    .map(([count, label]) => { const item = node('li'); item.append(node('strong', String(count)), label); return item; }));
+  list.hidden = false;
+}).catch(() => {});
 
 const currencyText = (amount, currency) => new Intl.NumberFormat('en-IN', {
   style: 'currency', currency, currencyDisplay: 'code'
@@ -1129,11 +1502,12 @@ function setCompare(list) {
 function renderCompareBar() {
   const list = compareIds();
   el('compare-bar').hidden = !list.length || !!activePage || !!detailId;
+  document.body.classList.toggle('comparing', !el('compare-bar').hidden);
   el('compare-count').textContent = list.length + (list.length === 1 ? ' tender selected. Pick at least one more.' : ' tenders selected.');
   el('compare-go').hidden = list.length < 2;
   el('compare-go').href = '/compare?ids=' + encodeURIComponent(list.join(','));
 }
-el('compare-clear').onclick = () => { setCompare([]); document.querySelectorAll('.card .actions button[aria-label^="Compare:"]').forEach(b => { b.textContent = 'Compare'; }); };
+el('compare-clear').onclick = () => { setCompare([]); document.querySelectorAll('button[aria-label^="Compare:"]').forEach(b => b.setAttribute('aria-pressed', 'false')); };
 renderCompareBar();
 
 async function loadCompare() {
@@ -1172,7 +1546,7 @@ function similarPanel(tender) {
     if (!found.length) return;
     const list = node('ul');
     for (const item of found) list.append(opsItem(' · ' + item.tender.district + ' · closes ' + dateText(item.tender.closes) + ' (' + item.why.join(', ') + ')'));
-    found.forEach((item, index) => list.children[index].prepend(link(item.tender.title, '/tenders/' + item.tender.id)));
+    found.forEach((item, index) => list.children[index].prepend(link(niceTitle(item.tender.title), '/tenders/' + item.tender.id)));
     panel.append(node('h3', 'Similar tenders'), list);
   }).catch(() => {});
   return panel;

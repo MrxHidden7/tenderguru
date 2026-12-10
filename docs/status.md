@@ -315,3 +315,13 @@ BOQ analyser, reading corrigendum PDFs, semantic (embedding) search, OCR of scan
 
 ### Still not built
 Semantic (embedding) search: Anthropic has no embeddings endpoint, so it needs a separate embedding provider and key; relevance ranking (Stage 17) is the key-free version. Push notifications need a web-push library and keys. Cognito/SSO needs an AWS user pool. Mobile device builds need a device. Municipal and PSU sources and source discovery need live access to those sites.
+
+## Stage 19: mobile-first redesign
+
+- **Tender cards** rebuilt: a work-type tile (icon and colour per family: roads, bridges, buildings, water, power, health, tech, services, transport, agri and food, supplies, repairs; department or notice type when no work type is known), a status pill (Open, Closing soon, Closes today, Upcoming, Closed, Corrigendum, Cancelled, Award notice), district, department with an "inferred" marker, a three-line title, work-type tags, a short reference, and a footer with value or deadline, closing date and a countdown plus a bidding-window bar. Actions are Save, Compare, PDF and a More menu (Share, Copy link, Copy summary); WhatsApp is a round button on the card. The whole card opens the tender.
+- **Readable titles**: titles typed in capitals are shown in title case, keeping acronyms (PWD, BPHC, CMOH, RCC and so on) and reference codes. The title as published is still on the tender page and in the tooltip. Dashes that a source decoded wrongly ("â") are shown as dashes.
+- **Tender page**: header tile, status and district, key facts (value or closing date first, published, district), the bidding-window bar, a tidy action grid, then the notice details with the reasoning behind inferred department and work type.
+- **Header and search**: a sticky compact header with a Menu button on phones and tablets, an icon theme switch that follows the device setting by default, live numbers in the hero (open tenders, closing this week, districts), quick chips (Open now, Closing in 7 days, New this week, Zero EMD) and a Filters toggle with an active-filter count on phones. Changing a dropdown reloads the list without pressing Search.
+- **Sort**: "Closing soonest" now lists notices that are still open first, soonest deadline first, then past ones, most recently closed first. Before, long-closed notices came first.
+- A floating **Ask TenderGuru** button, loading placeholders, and a compare bar that stays at the bottom of the screen.
+- **Verification:** 369 unit tests, the browser smoke test (now also covering the phone menu, quick chips and the More menu) and the accessibility audit (0 problems in light and dark) pass. Checked by eye at 375px and 1366px in both themes.
