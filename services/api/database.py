@@ -34,7 +34,10 @@ def translate(sql):
     sql = sql.strip().rstrip(';')
     sql = re.sub(r"json_extract\(\s*([\w.]+)\s*,\s*'\$\.([\w]+)'\s*\)",
                  lambda m: f"({m[1]}::jsonb ->> '{m[2]}')", sql, flags=re.I)
+    sql = sql.replace("datetime('now')", "to_char(CURRENT_TIMESTAMP AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')")
+    sql = _code(sql, lambda part: re.sub(r'\bIS\s+\?', 'IS NOT DISTINCT FROM ?', part, flags=re.I))
     sql = sql.replace("strftime('%s','now')", 'CAST(EXTRACT(EPOCH FROM CURRENT_TIMESTAMP) AS BIGINT)')
+    sql = re.sub(r'\bGROUP_CONCAT\(([\w.]+)\)', r"STRING_AGG(\1, ',')", sql, flags=re.I)
     sql = re.sub(r'\bMAX\(0,attempts-1\)', 'GREATEST(0,attempts-1)', sql, flags=re.I)
     if re.match(r'CREATE TABLE', sql, re.I):
         sql = _code(sql, lambda part: re.sub(r'\bid INTEGER PRIMARY KEY\b',
