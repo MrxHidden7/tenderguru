@@ -1,7 +1,7 @@
 # Background extraction engine
 
 This implementation runs independently of web sessions. It does not require government API keys.
-The API and catalogue continue using the existing SQLite database; this is a **single-host deployment**, not the PostgreSQL/RDS and autoscaling architecture requested in the new specification.
+The API and catalogue default to SQLite. PostgreSQL can now be configured through `TENDERGURU_DATABASE_URL`; see [PostgreSQL deployment and migration](postgresql.md). AWS resources and full autoscaling are not provisioned.
 
 ## Run
 
@@ -9,7 +9,7 @@ The API and catalogue continue using the existing SQLite database; this is a **s
 
 Existing AWS installations created by the original single-container CloudFormation template are **not automatically migrated** to this Compose stack. Back up the catalogue and test restoration first. The existing named production Docker volume must be explicitly mapped to the Compose `catalogue` volume before switching an existing installation; otherwise Docker will create a different, empty volume. No AWS resources have been provisioned by this change.
 
-Do not scale this stack across hosts or mount the SQLite catalogue on network storage. PostgreSQL migration and distributed catalogue writes must be completed before ECS/RDS autoscaling.
+Do not scale this stack across hosts or mount the SQLite catalogue on network storage. Use the PostgreSQL migration before moving the catalogue across hosts, and complete the remaining shared-storage, session, rate-limit and AWS deployment checks before autoscaling.
 
 ## Schedules
 
@@ -21,7 +21,7 @@ Do not scale this stack across hosts or mount the SQLite catalogue on network st
 | Job, catalogue, backup and disk health | 15 minutes |
 | Document synchronization | 60 minutes, also on startup |
 | Evidence-backed award extraction | 6 hours |
-| Verified local database backup | 24 hours |
+| Database archive and verification | 24 hours |
 | Outbox delivery and abandoned-job recovery | 30 seconds |
 
 The source's existing listing refresh interval and robots policy still apply. A 30-minute corrigendum dispatch does not override a source configured for a slower refresh. Discovery retains its bounded page/depth limits; these schedules are not a claim of exhaustive source coverage.
@@ -48,7 +48,7 @@ Winner extraction requires an existing indexed `Award notice`, a downloaded PDF 
 
 ## Recovery and status
 
-Jobs are recorded in a transactional SQLite outbox before Redis publication. Duplicate delivery is rejected by atomic job claims. Fencing tokens prevent an abandoned worker from completing a reclaimed job. A Redis host lease lasts longer than the Celery hard task limit, preventing concurrent worker jobs on one source host. Busy-host deferrals do not consume failure retries. Failures back off, source circuit breakers hold repeatedly failing sources, and expired worker claims are recovered.
+Jobs are recorded in a transactional catalogue outbox before Redis publication. Duplicate delivery is rejected by atomic job claims. Fencing tokens prevent an abandoned worker from completing a reclaimed job. A Redis host lease lasts longer than the Celery hard task limit, preventing concurrent worker jobs on one source host. Busy-host deferrals do not consume failure retries. Failures back off, source circuit breakers hold repeatedly failing sources, and expired worker claims are recovered.
 
 Admin shows persisted jobs, retries, verification requests and connector modes. Worker/scheduler timestamps indicate recorded activity, not proof of ongoing process health. Full CPU/memory dashboards, CloudWatch and Secrets Manager deployment are not implemented here. Existing health checks and optional alert channels remain available.
 
@@ -56,4 +56,4 @@ Admin shows persisted jobs, retries, verification requests and connector modes. 
 
 `tests/test_engine.py` covers claims, fencing, retry timing, verification holds, access protection, document versions, OCR, labelled PDF admission and conservative winners. The worker CI job builds `Dockerfile.worker`, exercises both actual browser engines on local JavaScript fixtures and sends a job through a real Redis/Celery broker. Tests with mocks do not establish live portal coverage.
 
-Still required for the full supplied specification: PostgreSQL/RDS migrations; cross-host-safe application reads/writes; all missing publication URLs and source-specific connectors; complete archive traversal; remote authorized verification; richer PDF/BOQ metadata; award intake admission; AWS account-specific RDS, ElastiCache, ECS/EC2, S3, IAM, Secrets Manager, CloudWatch and autoscaling provisioning; and a new source-by-source live acceptance audit. The old audit remains historical evidence, not verification of this engine on every source.
+Still required for the full supplied specification: RDS provisioning and cross-host operational acceptance; all missing publication URLs and source-specific connectors; complete archive traversal; remote authorized verification; richer PDF/BOQ metadata; award intake admission; AWS account-specific RDS, ElastiCache, ECS/EC2, S3, IAM, Secrets Manager, CloudWatch and autoscaling provisioning; and a new source-by-source live acceptance audit. The old audit remains historical evidence, not verification of this engine on every source.
