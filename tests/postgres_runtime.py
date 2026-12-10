@@ -46,7 +46,30 @@ def run():
                     raise RuntimeError('Missing PostgreSQL acceptance module: ' + name)
                 suite.addTests(unittest.defaultTestLoader.discover(str(path.parent), pattern=path.name))
             result = unittest.TextTestRunner(verbosity=2).run(suite)
-            return 0 if result.wasSuccessful() else 1
+            if not result.wasSuccessful():
+                return 1
+            from concurrent.futures import ThreadPoolExecutor
+            from services.api import catalog, engine
+            with mock.patch.dict(os.environ, {'TENDERGURU_DB': 'postgres-concurrency-fixture'}):
+                catalog.initialize()
+                job_id = engine.enqueue('closed')
+                with ThreadPoolExecutor(max_workers=8) as workers:
+                    claims = list(workers.map(lambda _: engine.claim(job_id), range(8)))
+                assert sum(row is not None for row in claims) == 1
+                try:
+                    with catalog.connect() as db:
+                        db.execute('INSERT INTO users(email,password) VALUES (?,?)', ('rollback@example.test', 'hash'))
+                        raise RuntimeError('intentional rollback')
+                except RuntimeError:
+                    pass
+                with catalog.connect() as db:
+                    assert not db.execute('SELECT 1 FROM users WHERE email=?', ('rollback@example.test',)).fetchone()
+                    uid = db.execute('INSERT INTO users(email,password) VALUES (?,?)', ('parent@example.test', 'hash')).lastrowid
+                    db.execute('INSERT INTO sessions VALUES (?,?,?)', ('persist-parent', uid, 9999999999))
+                    db.execute('INSERT OR REPLACE INTO users VALUES (?,?,?)', (uid, 'updated@example.test', 'hash'))
+                    assert db.execute('SELECT user_id FROM sessions WHERE digest=?', ('persist-parent',)).fetchone()[0] == uid
+                print('PostgreSQL: 8 competing claims yield one owner; rollback and parent-preserving upserts passed')
+            return 0
     finally:
         with psycopg.connect(url, autocommit=True) as admin:
             for schema in sorted(schemas):
