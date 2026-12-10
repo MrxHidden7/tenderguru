@@ -313,7 +313,7 @@ def seeds(source):
     return result
 
 
-def collect(source, *, probe=False, max_pages=MAX_PAGES, client=None):
+def collect(source, *, probe=False, max_pages=MAX_PAGES, client=None, time_budget=None):
     source_id = source['id']
     checked = stamp()
     count = imported = candidates = attempts = 0
@@ -340,7 +340,11 @@ def collect(source, *, probe=False, max_pages=MAX_PAGES, client=None):
         return status_for(source_id)
     seen = set()
     failures = []
+    deadline = time.monotonic() + time_budget if time_budget else None
     while queue and attempts < max_pages:
+        if deadline and time.monotonic() >= deadline:
+            failures.append(('pass_budget', 'Worker pass budget reached; remaining pages are retained'))
+            break
         url, depth = queue.pop(0)
         if url in seen:
             continue

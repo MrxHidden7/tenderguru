@@ -1,7 +1,7 @@
 """Recognise a verification gate without interacting with it."""
 from lxml import etree, html
 
-BLOCKED_MESSAGE = 'Blocked by CAPTCHA or human verification. An authorized source feed is required.'
+BLOCKED_MESSAGE = 'Blocked by CAPTCHA or human verification. Administrator verification or a permitted official publication route is required.'
 ERROR_BODY_LIMIT = 64 * 1024
 
 
@@ -21,5 +21,11 @@ def requires_human_verification(content, headers):
     for field in page.xpath('//form//input[not(@type="hidden")]'):
         if any('captcha' in (field.get(attribute) or '').casefold()
                for attribute in ('id', 'name', 'aria-label', 'placeholder')):
+            return True
+    for element in page.xpath('//iframe[@src] | //div[@data-sitekey]'):
+        if 'display:none' in element.get('style', '').replace(' ', '').lower():
+            continue
+        marker = ' '.join(element.get(key, '') for key in ('src', 'class', 'title')).lower()
+        if any(provider in marker for provider in ('recaptcha', 'hcaptcha', 'h-captcha', 'cf-turnstile', 'challenges.cloudflare.com')):
             return True
     return False

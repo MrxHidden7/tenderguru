@@ -16,6 +16,7 @@ from fastapi import FastAPI, HTTPException, Path, Query, Request, Response
 import re
 from html import escape as html_escape
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from decimal import Decimal
 
@@ -1423,6 +1424,73 @@ def admin_source_collection(request: Request):
         return overview(db)
 
 
+@app.get('/api/admin/extraction-engine')
+def extraction_engine(request: Request):
+    operator(request)
+    from .engine import overview
+    return overview()
+
+
+@app.post('/api/admin/extraction-engine/{source_id}/retry', status_code=202)
+def engine_retry(source_id: str, request: Request):
+    actor = operator(request)[0]
+    from .engine import request_retry
+    try:
+        job = request_retry(source_id, actor)
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None
+    with connect() as db:
+        aiadmin.audit(db, actor, 'source_retry_queued', {'source': source_id, 'job': job})
+    return {'queued': job}
+
+
+class ConnectorProfile(BaseModel):
+    mode: Literal['http', 'auto', 'playwright', 'seleniumbase']
+    actions: list[dict] = Field(default_factory=list, max_length=10)
+
+
+@app.put('/api/admin/extraction-engine/{source_id}/connector')
+def engine_connector(source_id: str, body: ConnectorProfile, request: Request):
+    actor = operator(request)[0]
+    from . import engine, browser_capture
+    try:
+        engine.source(source_id)
+        profile = browser_capture.validate_profile(body.model_dump())
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None
+    with connect() as db:
+        db.execute('INSERT OR REPLACE INTO engine_connectors VALUES (?,?,?,?)', (source_id, json.dumps(profile), actor, time.time()))
+        aiadmin.audit(db, actor, 'connector_configured', {'source': source_id, 'mode': profile['mode']})
+    return profile
+
+
+@app.get('/api/tenders/{tender_id}/stored-documents')
+def stored_tender_documents(tender_id: str):
+    with connect() as db:
+        row = db.execute('SELECT data FROM tenders WHERE id=?', (tender_id,)).fetchone()
+        if not row:
+            raise HTTPException(404, 'Tender not found')
+        tender = json.loads(row[0])
+        output = []
+        for url in tender.get('documents', [tender['document']]):
+            stored = db.execute('SELECT id,hash,size,text_state,checked_at FROM stored_documents WHERE url=? ORDER BY checked_at DESC LIMIT 1', (url,)).fetchone()
+            if stored:
+                output.append(dict(zip(('id','hash','size','text_state','checked_at'), stored)))
+    return output
+
+
+@app.get('/api/stored-documents/{identifier}')
+def stored_document_download(identifier: Annotated[str, Path(pattern=r'^[a-f0-9]{64}$')]):
+    from .documents import download
+    try:
+        kind, location = download(identifier)
+    except FileNotFoundError as error:
+        raise HTTPException(404, str(error)) from None
+    if kind == 'redirect':
+        return RedirectResponse(location, headers={'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer'})
+    return FileResponse(location, filename='tender' + location.suffix, headers={'X-Content-Type-Options': 'nosniff'})
+
+
 @app.get('/api/admin/source-intake')
 def admin_source_intake(request: Request, offset: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100)):
     operator(request)
@@ -1431,6 +1499,9 @@ def admin_source_intake(request: Request, offset: int = Query(0, ge=0), limit: i
                             ('imported', limit, offset))
         records = [dict(zip([col[0] for col in cursor.description], row)) for row in cursor]
         count = db.execute('SELECT COUNT(*) FROM collection_intake WHERE state<>?', ('imported',)).fetchone()[0]
+        for item in records:
+            stored = db.execute('SELECT id FROM stored_documents WHERE url=? ORDER BY checked_at DESC LIMIT 1', (item['document_url'],)).fetchone()
+            item['stored_document_id'] = stored[0] if stored else None
     return {'records': records, 'total': count, 'next_offset': offset + limit if offset + limit < count else None}
 
 
