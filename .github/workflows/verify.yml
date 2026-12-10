@@ -85,7 +85,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -r requirements-dev.txt
+      - name: Test transactional migration and restoration
+        run: python tests/postgres_migration.py
       - name: Test application workflows against PostgreSQL
         run: python tests/postgres_runtime.py
-      - name: Test transactional migration
-        run: python tests/postgres_migration.py
