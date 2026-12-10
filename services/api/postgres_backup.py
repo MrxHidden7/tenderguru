@@ -36,6 +36,8 @@ def create(keep, folder, now=None):
     temporary = target.with_suffix('.partial')
     manifest = target.with_suffix('.pgdump.json')
     try:
+        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        os.close(descriptor)
         # Export the same MVCC snapshot to pg_dump and our row-count manifest.
         with catalog.connect() as db:
             db.raw.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
