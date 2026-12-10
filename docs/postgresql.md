@@ -31,6 +31,6 @@ Restore into a separate empty database with matching-version `pg_restore --singl
 
 ## Acceptance and remaining limits
 
-CI runs application workflows against a real PostgreSQL 17 service in disposable test schemas. A separate migration acceptance test checks full data fingerprints, binary files, identity advancement, rejection of nonempty destinations and rollback after invalid source JSON. SQLite regression tests continue independently.
+CI runs application workflows against a real PostgreSQL 17 service in disposable test schemas. A separate migration acceptance test checks full data fingerprints, binary files, identity advancement, rejection of nonempty destinations rollback after invalid source JSON, and a full archive restoration with table-count and binary-file checks. Eight competing worker claims are tested to yield one owner. SQLite regression tests continue independently.
 
 PostgreSQL removes the local-file catalogue dependency. Full production autoscaling remains incomplete: authorized browser session provisioning, shared files/S3 configuration, distributed application request limits, AWS resources, deployment secrets, monitoring and source-specific acceptance still need operational validation. This change does not deploy to AWS or establish complete live tender coverage.
