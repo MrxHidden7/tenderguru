@@ -13,9 +13,15 @@ with sync_playwright() as playwright:
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.goto(base)
     expect(page.locator('.card')).to_have_count(7)
+    # names what sticks out, so a failure on another platform's fonts can be fixed without guessing
+    overflow = """() => document.documentElement.scrollWidth <= innerWidth ? '' :
+      [...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > innerWidth + 0.5 && !e.closest('.quick'))
+        .slice(0, 8).map(e => e.tagName + '.' + (e.getAttribute('class') || '') + ' right=' + Math.round(e.getBoundingClientRect().right)
+        + ' "' + (e.textContent || '').trim().slice(0, 25) + '"').join(' | ') || 'unknown element'"""
     for width in (360, 390, 768, 1024, 1440, 1920):
         page.set_viewport_size({'width': width, 'height': 900})
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), width
+        offenders = page.evaluate(overflow)
+        assert not offenders, f'{width}px overflows: {offenders}'
     # phone: the site links sit behind a Menu button that opens, and closes with Escape
     page.set_viewport_size({'width': 390, 'height': 800})
     menu = page.get_by_role('button', name='Menu')

@@ -23,7 +23,9 @@ button:disabled{opacity:.6;cursor:progress}
 /* header */
 .site-head{position:sticky;top:0;z-index:30;background:var(--surface);border-bottom:1px solid var(--line)}
 .site-head nav{min-height:64px;display:flex;align-items:center;gap:14px;position:relative}
-.brand{color:var(--ink);text-decoration:none;font-size:21px;font-weight:800;display:flex;gap:10px;align-items:center;letter-spacing:-.6px;flex:none}
+.brand{color:var(--ink);text-decoration:none;font-size:21px;font-weight:800;display:flex;gap:10px;align-items:center;letter-spacing:-.6px;flex:0 1 auto;min-width:0}
+.brand>span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.mark{flex:none}
 .brand b{color:var(--brand);font-weight:800}
 .mark{display:grid;place-items:center;width:36px;height:36px;border-radius:11px;background-color:#0f3328;background-image:linear-gradient(145deg,#1d5a43,#0f3328);color:var(--accent);font-weight:900;font-size:19px;box-shadow:inset 0 1px 0 rgba(255,255,255,.15)}
 .nav-links{display:flex;gap:2px;margin-left:auto;align-items:center}
@@ -48,7 +50,7 @@ button:disabled{opacity:.6;cursor:progress}
 .workspace{margin-top:-52px;position:relative}
 .finder{background:var(--surface);border:1px solid var(--line);border-radius:24px;box-shadow:var(--shadow-lg);padding:10px 10px 14px}
 .toolbar{display:flex;gap:4px;padding:4px;background:var(--surface-2);border:1px solid var(--line);border-radius:14px}
-.toolbar button{flex:1;border:0;background:none;min-height:40px;font-size:14px;border-radius:10px;padding:6px 6px;color:var(--muted);white-space:nowrap}
+.toolbar button{flex:1;min-width:0;border:0;background:none;min-height:40px;font-size:14px;border-radius:10px;padding:6px 6px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
 .toolbar button:hover{color:var(--ink)}
 .toolbar .active{background:var(--surface);color:var(--brand);box-shadow:0 1px 3px rgba(16,40,28,.16)}
 #filters{padding:12px 4px 0}
@@ -129,7 +131,9 @@ h2{font-size:28px;line-height:1.15;letter-spacing:-.04em;margin:0}
 .tc-ref{font-size:12.5px;color:var(--muted);margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tc-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding-top:12px;border-top:1px dashed var(--line);margin:0}
 .stat{min-width:0;margin:0}
-.stat dt{font-size:10.5px;font-weight:750;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+.stat dt{font-size:10.5px;font-weight:750;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tender-card,.tc-head,.tc-stats,.finder,#filters{min-width:0}
+.act>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .stat dd{margin:2px 0 0;font-size:15px;font-weight:750;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .stat dd small{display:block;font-size:11.5px;font-weight:650;color:var(--muted);white-space:nowrap}
 .stat.lead dd{font-size:20px;letter-spacing:-.02em;line-height:1.2}
@@ -246,7 +250,8 @@ dialog form{display:grid;gap:12px}
   .nav-links{left:-12px;right:-12px}
   .site-head nav{min-height:58px;gap:8px}
   .brand{font-size:19px}.mark{width:32px;height:32px;font-size:17px}
-  #account{padding:6px 12px;min-height:40px}.icon-only{width:40px;min-height:40px}
+  #account{padding:6px 12px;min-height:40px;white-space:nowrap}.icon-only{width:40px;min-height:40px}
+  .nav-tools{gap:6px}
   .hero{padding:26px 0 76px}.subtitle{font-size:15px}
   .hero-stats li{min-width:0;flex:1 1 0;padding:8px 10px}.hero-stats strong{font-size:19px}
   .results{grid-template-columns:1fr}
