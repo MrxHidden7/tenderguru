@@ -61,3 +61,31 @@ jobs:
             -e TENDERGURU_REDIS_URL=redis://tenderguru-engine-redis:6379/0 \
             -v "$PWD/tests:/tests:ro" --entrypoint python \
             tenderguru-worker:ci /tests/worker_runtime.py
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: tenderguru_test
+          POSTGRES_PASSWORD: disposable_ci_only
+          POSTGRES_DB: tenderguru_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tenderguru_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      TEST_POSTGRES_URL: postgresql://tenderguru_test:disposable_ci_only@127.0.0.1:5432/tenderguru_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements-dev.txt
+      - name: Test application workflows against PostgreSQL
+        run: python tests/postgres_runtime.py
+      - name: Test transactional migration
+        run: python tests/postgres_migration.py
