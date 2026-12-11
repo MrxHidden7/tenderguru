@@ -20,7 +20,8 @@ def stabilize_latest(page):
     page.add_style_tag(content='''
         .scrolling-container tbody { animation: none !important; transform: none !important; }
         .scrolling-container, .scrolling-container > .v-table__wrapper,
-        div:has(> .scrolling-container) {
+        div:has(> .scrolling-container),
+        .v-card-text:has(.scrolling-container), .v-card:has(.scrolling-container) {
             height: auto !important; max-height: none !important; overflow: visible !important;
         }
     ''')
