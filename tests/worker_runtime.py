@@ -36,15 +36,26 @@ with tempfile.TemporaryDirectory() as folder:
     <tr><td>Bid Submission End Date</td><td>23-Dec-2026 06:55 PM</td></tr>
     <tr><td>Location</td><td>Bankura, West Bengal</td></tr></table>
     <a href="javascript:void(0)">Tendernotice_1.pdf</a></body></html>'''
-    home = '<html><table><tr><th scope="row" onclick="location.href=\'/detail\'">Synthetic Bankura road works</th></tr></table></html>'
+    # Reproduce the real fixed-height, clipped, continuously animated panel.
+    # The second row sits outside the panel until its presentation is expanded.
+    home = '''<html><style>
+    @keyframes scroll-up { from { transform:translateY(0); } to { transform:translateY(-500px); } }
+    tbody { animation:scroll-up 8s linear infinite; }
+    .v-table__wrapper, .scrolling-container { overflow:hidden; height:80px; }
+    th { height:180px; }
+    </style><div style="max-height:80px;height:80px;overflow:hidden">
+    <div class="scrolling-container"><div class="v-table__wrapper"><table><tbody>
+    <tr><th scope="row" onclick="location.href='/detail'">First public tender</th></tr>
+    <tr><th scope="row" onclick="location.href='/detail'">Synthetic Bankura road works</th></tr>
+    </tbody></table></div></div></div></html>'''
     def fixtures(context, pattern, handler):
         return original_route(context,pattern,lambda route: route.fulfill(status=200,content_type='text/html',
                 body=detail if '/detail' in route.request.url else home))
     with mock.patch.object(BrowserContext,'route',fixtures), mock.patch.object(source_fetch.Client,'validate'), \
          mock.patch.object(source_fetch.Client,'check_policy'), mock.patch.dict(os.environ,{
-             'TENDERGURU_BROWSER_SESSIONS':folder+'/portal-browser','TENDERGURU_PORTAL_DETAIL_LIMIT':'1'}):
+             'TENDERGURU_BROWSER_SESSIONS':folder+'/portal-browser','TENDERGURU_PORTAL_DETAIL_LIMIT':'2'}):
         result = portal_worker.capture('wb-eprocurement')
-        assert result['imported']==1, result
+        assert result['pages']==2 and result['imported']==2, result
         with catalog.connect() as db:
             row = db.execute("SELECT data FROM tenders WHERE id='wb-eprocurement-2026_TEST_12345_1'").fetchone()
         assert row and 'portal_only' in row[0]
