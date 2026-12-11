@@ -50,11 +50,13 @@ class GemTests(unittest.TestCase):
     def test_pages_resume_and_refresh_csrf_without_persisting_tokens(self):
         client=Client();first=gem.collect(client=client,max_pages=1)
         self.assertEqual(first['continue_after'],30)
+        self.assertEqual(first['pending_pages'],2)
         self.assertEqual(json.loads(client.requests[0][0]['payload'][0])['page'],1)
         self.assertEqual(client.requests[0][0]['csrf_bd_gem_nk'],['A'*32])
         client.token='B'*32
         second=gem.collect(client=client,max_pages=5)
         self.assertNotIn('continue_after',second)
+        self.assertEqual(second['pending_pages'],0)
         self.assertEqual([json.loads(form['payload'][0])['page'] for form,_ in client.requests],[1,2,3])
         self.assertEqual(client.requests[1][0]['csrf_bd_gem_nk'],['B'*32])
         with catalog.connect() as db:
