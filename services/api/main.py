@@ -168,6 +168,35 @@ def metadata():
             'source': SOURCE, 'snapshot': '2026-12-09'}
 
 
+@app.get('/api/catalogue-status')
+def catalogue_status():
+    """Public deployment/coverage evidence; never equate indexed rows with the state total."""
+    counts = {}
+    for row in decorated_rows():
+        counts[row['status']] = counts.get(row['status'], 0) + 1
+    with connect() as db:
+        snapshots = {kind: checked for kind, checked in db.execute(
+            "SELECT kind,checked FROM engine_snapshots WHERE kind IN ('worker','scheduler')")}
+        collection = dict(db.execute('SELECT state,COUNT(*) FROM collection_status GROUP BY state'))
+        pending = db.execute('SELECT COUNT(*) FROM collection_frontier WHERE checked_at IS NULL').fetchone()[0]
+    files = ['services/api/tasks.py', 'services/api/source_fetch.py', 'services/api/engine.py',
+             'services/api/main.py', 'data/source_routes.json']
+    release = hashlib.sha256()
+    for name in files:
+        path = ROOT / name
+        if path.is_file():
+            release.update(name.encode()); release.update(path.read_bytes())
+    return {'indexed_notices': sum(counts.values()), 'statuses': counts,
+            'indexed_active': counts.get('Open', 0) + counts.get('Upcoming', 0),
+            'statewide_total': None, 'coverage_complete': False,
+            'release': release.hexdigest()[:16], 'source_states': collection,
+            'unvisited_pages': pending,
+            'runtime': {kind: {'last_seen': snapshots.get(kind),
+                              'recent': time.time() - snapshots.get(kind, 0) < 900}
+                        for kind in ('worker', 'scheduler')},
+            'note': 'Counts cover indexed notices only. Statewide source coverage is incomplete.'}
+
+
 @app.get('/api/districts')
 def districts():
     return DISTRICT_REGISTRY

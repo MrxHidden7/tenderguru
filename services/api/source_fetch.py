@@ -367,7 +367,7 @@ def seeds(source):
     return result
 
 
-def collect(source, *, probe=False, max_pages=MAX_PAGES, client=None, time_budget=None):
+def collect(source, *, probe=False, max_pages=MAX_PAGES, client=None, time_budget=None, unvisited_only=False):
     source_id = source['id']
     checked = stamp()
     count = imported = candidates = attempts = 0
@@ -388,9 +388,10 @@ def collect(source, *, probe=False, max_pages=MAX_PAGES, client=None, time_budge
         db.executemany('INSERT OR IGNORE INTO collection_frontier(source_id,url,depth) VALUES (?,?,0)',
                        [(source_id, url) for url in initial])
         cutoff = (datetime.now(timezone.utc) - timedelta(minutes=60)).isoformat(timespec='seconds')
-        queue = db.execute('SELECT url,depth FROM collection_frontier WHERE source_id=? AND '
-                           '(checked_at IS NULL OR checked_at<=?) ORDER BY checked_at IS NOT NULL,checked_at,depth,url LIMIT ?',
-                           (source_id, cutoff, max_pages)).fetchall()
+        condition = 'checked_at IS NULL' if unvisited_only else '(checked_at IS NULL OR checked_at<=?)'
+        params = (source_id, max_pages) if unvisited_only else (source_id, cutoff, max_pages)
+        queue = db.execute('SELECT url,depth FROM collection_frontier WHERE source_id=? AND ' + condition +
+                           ' ORDER BY checked_at IS NOT NULL,checked_at,depth,url LIMIT ?', params).fetchall()
     if not queue:
         return status_for(source_id)
     queued = {url for url, _ in queue}
@@ -473,7 +474,7 @@ def collect(source, *, probe=False, max_pages=MAX_PAGES, client=None, time_budge
                             db.execute('INSERT OR IGNORE INTO collection_frontier(source_id,url,depth) VALUES (?,?,?)',
                                        (source_id, next_url, next_depth))
                             total += 1
-                        if next_url not in seen and next_url not in queued and (previous is None or previous[0] is None or previous[0] <= cutoff):
+                        if next_url not in seen and next_url not in queued and (previous is None or previous[0] is None or (not unvisited_only and previous[0] <= cutoff)):
                             queue.append((next_url, next_depth))
                             queued.add(next_url)
             state = 'collecting' if imported else 'extraction_required' if candidates else 'connector_required'
@@ -488,7 +489,9 @@ def collect(source, *, probe=False, max_pages=MAX_PAGES, client=None, time_budge
             if getattr(error, 'state', '') in ('human_verification', 'robots_disallowed', 'rate_limit_review'):
                 break
     if failures:
-        state, detail = failures[0] if not count else ('partial', detail + '; ' + failures[0][1])
+        blocking = next((failure for failure in failures if failure[0] in
+                         {'human_verification', 'authorised_feed_required', 'robots_disallowed', 'rate_limit_review'}), None)
+        state, detail = blocking or (failures[0] if not count else ('partial', detail + '; ' + failures[0][1]))
     return save_status(source_id, checked, state, detail, count, imported, candidates)
 
 
