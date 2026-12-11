@@ -10,6 +10,22 @@ from . import catalog, primary_portals as portals, source_fetch
 from .browser_capture import guard
 
 
+def stabilize_latest(page):
+    """Keep the public scrolling panel readable without changing its actions.
+
+    GePNIC animates the tbody inside a fixed-height, overflow-hidden wrapper.
+    Off-panel rows cannot receive an ordinary Playwright click. Expand only
+    that presentation container; leave dialogs and verification controls alone.
+    """
+    page.add_style_tag(content='''
+        .scrolling-container tbody { animation: none !important; transform: none !important; }
+        .scrolling-container, .scrolling-container > .v-table__wrapper,
+        div:has(> .scrolling-container) {
+            height: auto !important; max-height: none !important; overflow: visible !important;
+        }
+    ''')
+
+
 def dismiss_tour(page):
     skip = page.get_by_role('button',name=re.compile('^skip$',re.I))
     if skip.count() and skip.first.is_visible():
@@ -61,6 +77,7 @@ def capture(source_id, *, runtime_factory=None):
                     raise
                 guard(page.content().encode(),page.url,client)
                 dismiss_tour(page)
+                stabilize_latest(page)
             home()
             # The published latest-tender panel has ten entries. Do not confuse
             # this bounded sample with a complete active-search result.
