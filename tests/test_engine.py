@@ -34,6 +34,17 @@ class Base(unittest.TestCase):
 
 
 class JobTests(Base):
+    def test_unvisited_pages_continue_without_overriding_backoff_or_verification(self):
+        with catalog.connect() as db:
+            db.execute('INSERT INTO collection_frontier(source_id,url,depth) VALUES (?,?,0)',
+                       (self.source, 'https://example.gov.in/page/2'))
+        engine.record_source(self.source, {'state':'partial','pages':1}, now=1000)
+        self.assertEqual(engine.source_wait(self.source, now=1001), 0)
+        engine.record_source(self.source, {'state':'http_error','pages':0}, now=1001)
+        self.assertGreater(engine.source_wait(self.source, now=1002), 0)
+        engine.record_source(self.source, {'state':'human_verification','pages':0}, now=1002)
+        self.assertIsNone(engine.source_wait(self.source, now=100000))
+
     def test_enqueue_deduplicates_and_claim_is_exclusive(self):
         first = engine.enqueue('source', self.source, now=1000)
         self.assertEqual(first, engine.enqueue('source', self.source, now=1001))
@@ -197,6 +208,19 @@ class AwardTests(Base):
 
 
 class ApiTests(Base):
+    def test_public_counts_distinguish_active_index_from_unknown_statewide_total(self):
+        self.client.delete('/api/session')
+        data = self.client.get('/api/catalogue-status').json()
+        self.assertEqual(data['indexed_active'], data['statuses'].get('Open',0) + data['statuses'].get('Upcoming',0))
+        self.assertEqual(data['indexed_notices'], sum(data['statuses'].values()))
+        self.assertIsNone(data['statewide_total'])
+        self.assertFalse(data['coverage_complete'])
+        self.assertFalse(data['runtime']['worker']['recent'])
+        self.assertEqual(len(data['release']), 16)
+        engine.snapshot('worker', {'private': 'not public'})
+        self.assertTrue(self.client.get('/api/catalogue-status').json()['runtime']['worker']['recent'])
+        self.assertNotIn('private', self.client.get('/api/catalogue-status').text)
+
     def setUp(self):
         super().setUp()
         self.client=self.enterContext(TestClient(app))
@@ -225,6 +249,53 @@ class ApiTests(Base):
 
 
 class TaskTests(Base):
+    def test_source_backfill_retains_same_job_until_unvisited_pages_are_drained(self):
+        from services.api import tasks
+        lock=mock.Mock(); lock.acquire.return_value=True
+        redis=mock.Mock(); redis.lock.return_value=lock
+        key=engine.enqueue('source', self.source)
+        with catalog.connect() as db:
+            db.execute('INSERT INTO collection_frontier(source_id,url,depth) VALUES (?,?,0)',
+                       (self.source,'https://example.gov.in/page/2'))
+        engine.record_source(self.source, {'state':'partial','pages':1})
+        with mock.patch.object(tasks,'connection',return_value=redis), mock.patch.object(tasks,'work',return_value={'state':'partial','pages':1}):
+            tasks.execute(key)
+        with catalog.connect() as db:
+            self.assertEqual(db.execute('SELECT state,attempts,detail FROM engine_jobs WHERE id=?',(key,)).fetchone(),
+                             ('queued',0,'Continuing unvisited source pages'))
+
+    def test_poll_delay_keeps_job_queued_without_consuming_retry_attempts(self):
+        from services.api import tasks
+        lock=mock.Mock(); lock.acquire.return_value=True
+        redis=mock.Mock(); redis.lock.return_value=lock
+        key=engine.enqueue('source', self.source)
+        with mock.patch.object(tasks,'connection',return_value=redis), mock.patch.object(tasks,'work',return_value={'state':'deferred','delay':3600}):
+            self.assertEqual(tasks.execute(key)['state'], 'deferred')
+        with catalog.connect() as db:
+            state, attempts, due = db.execute('SELECT state,attempts,available FROM engine_jobs WHERE id=?',(key,)).fetchone()
+        self.assertEqual((state, attempts), ('queued', 0))
+        self.assertGreater(due, time.time() + 3500)
+
+    def test_hourly_dispatch_does_not_skip_sources_with_future_poll_deadlines(self):
+        from services.api import tasks, source_fetch
+        source = next(s for s in registry.SOURCES if s.get('district') and source_fetch.seeds(s))
+        engine.record_source(source['id'], {'state':'collected','pages':1})
+        self.assertFalse(engine.eligible(source['id']))
+        with mock.patch.object(registry, 'SOURCES', [source]):
+            self.assertEqual(tasks.work({'kind':'sources'})['queued_sources'], 1)
+        with catalog.connect() as db:
+            self.assertEqual(db.execute('SELECT state FROM engine_jobs WHERE source_id=?',(source['id'],)).fetchone()[0], 'queued')
+
+    def test_district_worker_uses_resumable_collector_and_records_health(self):
+        from services.api import tasks, source_fetch
+        source = next(s for s in registry.SOURCES if s.get('district') and source_fetch.seeds(s))
+        result = {'state':'partial','pages':12,'imported':7,'checked_at':'2026-12-11T00:00:00+00:00'}
+        with mock.patch.object(source_fetch,'collect',return_value=result) as collect, mock.patch.object(browser_capture,'HybridClient'):
+            self.assertEqual(tasks.source_job(source['id']), result)
+        self.assertEqual(collect.call_args.args[0]['id'], source['id'])
+        with catalog.connect() as db:
+            self.assertEqual(db.execute('SELECT records,error FROM source_runs WHERE district=?',(source['district'],)).fetchone(), (7,None))
+
     def test_all_requested_schedules_exist(self):
         from services.api.tasks import app as celery
         for kind,seconds in engine.INTERVALS.items():

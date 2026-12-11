@@ -67,20 +67,21 @@ def publish():
 
 def source_job(source_id):
     source = engine.source(source_id)
-    if not engine.eligible(source_id):
-        return {'state': 'deferred', 'detail': 'Circuit breaker or verification review is active'}
+    wait = engine.source_wait(source_id)
+    if wait is None:
+        return {'state': 'human_verification', 'detail': 'Source is awaiting verification review'}
+    if wait:
+        return {'state': 'deferred', 'delay': wait, 'detail': 'Waiting for the source polling interval or error backoff'}
     profile = engine.profile(source_id)
-    if source.get('district') and profile['mode'] == 'http':
-        from .district_sources import sync
-        result = sync(source['district'])
-        state = 'fetch_error' if result['error'] else 'collected'
-        if result['error'] and 'verification' in result['error'].lower(): state = 'human_verification'
-        result = {'state': state, 'detail': result['error'] or 'District listing checked', 'pages': 0 if result['error'] else 1,
-                  'imported': result['records']}
-    else:
-        from .browser_capture import HybridClient
-        client = HybridClient(source, profile) if source_fetch.seeds(source) else None
-        result = source_fetch.collect(source, client=client, time_budget=300)
+    from .browser_capture import HybridClient
+    client = HybridClient(source, profile) if source_fetch.seeds(source) else None
+    result = source_fetch.collect(source, client=client, time_budget=300,
+                                  unvisited_only=not engine.eligible(source_id))
+    if source.get('district'):
+        with catalog.connect() as db:
+            db.execute('INSERT INTO source_runs(district,checked_at,records,error) VALUES (?,?,?,?)',
+                       (source['district'], result.get('checked_at', source_fetch.stamp()), result.get('imported', 0),
+                        result.get('detail') if result.get('state') not in {'collecting','collected','partial','extraction_required','connector_required'} else None))
     engine.record_source(source_id, result)
     if result['state'] in {'fetch_error', 'http_error', 'robots_unavailable', 'browser_error'}:
         raise RuntimeError(result.get('detail', result['state']))
@@ -115,10 +116,12 @@ def work(job):
         # A new corrigendum can appear on a source with no previous indexed
         # corrigenda. Check all eligible publishers, honoring source circuits.
         count = 0
+        with catalog.connect() as db:
+            held = {row[0] for row in db.execute("SELECT source_id FROM engine_verifications WHERE state='awaiting_review'")}
         for source in selected:
             if (source.get('connector_status') != 'disabled' and not source.get('access_state')
                     and source.get('source_group') not in ('Local government directories', 'Supporting and discovery references')
-                    and source_fetch.seeds(source) and engine.eligible(source['id'])):
+                    and source_fetch.seeds(source) and source['id'] not in held):
                 engine.enqueue('source', source['id']); count += 1
         return {'queued_sources': count}
     if kind == 'documents':
@@ -173,6 +176,18 @@ def execute(job_id):
             engine.defer(job)
             return {'state': 'deferred'}
         result = work(job)
+        if result.get('state') == 'deferred':
+            engine.defer(job, result.get('delay', 30), result.get('detail', 'Waiting for source polling interval'))
+            return result
+        if job['kind'] == 'source' and engine.source_wait(job['source_id']) == 0:
+            # Keep the same durable job until newly discovered pages are visited;
+            # continuation does not consume the transient-error retry budget.
+            with catalog.connect() as db:
+                pending = db.execute('SELECT 1 FROM collection_frontier WHERE source_id=? AND checked_at IS NULL LIMIT 1',
+                                     (job['source_id'],)).fetchone()
+            if pending:
+                engine.defer(job, 30, 'Continuing unvisited source pages')
+                return result
         held = result.get('state') in {'human_verification', 'authorised_feed_required', 'compromised_domain'}
         engine.finish(job, 'blocked' if held else 'succeeded', json.dumps(result, default=str))
         return result

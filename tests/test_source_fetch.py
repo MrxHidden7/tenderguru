@@ -31,6 +31,25 @@ class Client:
 
 
 class CollectionTests(unittest.TestCase):
+    def test_continuation_visits_new_pages_without_refreshing_old_pages(self):
+        client = Client({'https://example.gov.in': '<a href="/page/2">Next</a>',
+                         'https://example.gov.in/page/2': TABLE})
+        first = fetch.collect(SOURCE, client=client, max_pages=1)
+        self.assertEqual(first['pending'], 1)
+        with catalog.connect() as db:
+            db.execute("UPDATE collection_frontier SET checked_at='2020-01-01' WHERE url=?", ('https://example.gov.in',))
+        second = fetch.collect(SOURCE, client=client, max_pages=1, unvisited_only=True)
+        self.assertEqual(second['imported'], 1)
+        self.assertEqual(client.requested, ['https://example.gov.in', 'https://example.gov.in/page/2'])
+
+    def test_verification_on_later_page_is_not_hidden_as_partial_success(self):
+        client = Client({'https://example.gov.in': TABLE + '<a href="/page/2">Next</a>',
+                         'https://example.gov.in/page/2': fetch.AccessError('human_verification','CAPTCHA')})
+        result = fetch.collect(SOURCE, client=client)
+        self.assertEqual(result['state'], 'human_verification')
+        self.assertEqual(result['pages'], 1)
+        self.assertEqual(result['imported'], 1)
+
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)

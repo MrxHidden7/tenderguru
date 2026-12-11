@@ -91,11 +91,29 @@ def recover(now=None):
                           "WHERE state='running' AND lease_until<?", (now, now)).rowcount
 
 
-def defer(job, delay=30):
+def defer(job, delay=30, detail='Waiting for source host lease'):
     with catalog.connect() as db:
         db.execute("UPDATE engine_jobs SET state='queued',available=?,published=NULL,token=NULL,lease_until=NULL,"
-                   "attempts=MAX(0,attempts-1),detail='Waiting for source host lease' WHERE id=? AND token=? AND state='running'",
-                   (time.time() + delay, job['id'], job['token']))
+                   "attempts=MAX(0,attempts-1),detail=? WHERE id=? AND token=? AND state='running'",
+                   (time.time() + max(1, delay), detail[:1000], job['id'], job['token']))
+
+
+def source_wait(source_id, now=None):
+    """Return the normal polling delay, or None for a verification hold.
+
+    Unvisited frontier pages may continue between hourly refreshes only after a
+    successful batch. Error backoffs and verification holds always take priority.
+    """
+    now = time.time() if now is None else now
+    with catalog.connect() as db:
+        held = db.execute("SELECT 1 FROM engine_verifications WHERE source_id=? AND state='awaiting_review'", (source_id,)).fetchone()
+        row = db.execute('SELECT failures,next_allowed FROM engine_circuits WHERE source_id=?', (source_id,)).fetchone()
+        pending = db.execute('SELECT 1 FROM collection_frontier WHERE source_id=? AND checked_at IS NULL LIMIT 1', (source_id,)).fetchone()
+    if held:
+        return None
+    if row is None or (row[0] == 0 and pending):
+        return 0
+    return max(0, row[1] - now)
 
 
 def eligible(source_id, now=None):

@@ -25,7 +25,7 @@ Parameters:
     Type: String
     Default: 'true'
     AllowedValues: ['true', 'false']
-    Description: Enable scheduled checks of the district listings.
+    Description: Enable durable hourly source collection, document workers and scheduler.
   BackupBucket:
     Type: String
     Default: ''
@@ -210,10 +210,7 @@ Resources:
           systemctl daemon-reload
           systemctl enable --now tenderguru-notify.timer tenderguru-backup.timer tenderguru-monitor.timer
           if [ '${EnableDistrictSync}' = 'true' ]; then
-            install -m 0644 infrastructure/tenderguru-sync.* /etc/systemd/system/
-            systemctl daemon-reload
-            systemctl enable --now tenderguru-sync.timer
-            systemctl start --no-block tenderguru-sync.service
+            bash infrastructure/start-workers.sh
           fi
   LoadBalancer:
     Type: AWS::ElasticLoadBalancingV2::LoadBalancer
