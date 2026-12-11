@@ -147,8 +147,9 @@ def collect(*,client=None,max_pages=5,time_budget=240):
     if not token: raise source_fetch.AccessError('connector_required','GeM public search CSRF field changed; connector review is needed')
     token=token[1].decode()
     with catalog.connect() as db:
-        progress=db.execute('SELECT next_page FROM portal_progress WHERE source_id=?',(SOURCE,)).fetchone()
+        progress=db.execute('SELECT next_page,total_pages FROM portal_progress WHERE source_id=?',(SOURCE,)).fetchone()
     page=progress[0] if progress else 1
+    total_pages=progress[1] if progress else 1
     stats={'state':'partial','pages':0,'imported':0,'review_required':0,'out_of_scope':0,'candidates':0}
     until=time.monotonic()+time_budget
     last_signature=None
@@ -177,5 +178,6 @@ def collect(*,client=None,max_pages=5,time_budget=240):
             db.execute('INSERT OR REPLACE INTO portal_progress VALUES (?,?,?,?)',(SOURCE,page,total_pages,time.time()))
         if page==1: break
     stats['detail']='Public GeM West Bengal keyword search; next page '+str(page)+'. Ambiguous locations require review; statewide coverage is unverified.'
+    stats['pending_pages']=max(0,total_pages-page+1) if page>1 else 0
     if page>1: stats['continue_after']=30
     return stats

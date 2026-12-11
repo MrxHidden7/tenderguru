@@ -377,7 +377,7 @@ def collect(source, *, probe=False, max_pages=MAX_PAGES, client=None, time_budge
             from .portal_worker import collect as collect_portal
             result=collect_portal(canonical(source_id))
             return save_status(source_id,stamp(),result['state'],result.get('detail',''),
-                               result.get('pages',0),result.get('imported',0),result.get('candidates',0))
+                               result.get('pages',0),result.get('imported',0),result.get('candidates',0),pending_pages=result.get('pending_pages',0))
     checked = stamp()
     count = imported = candidates = attempts = 0
     state, detail = 'unresolved', 'No publication URL supplied; official directory mapping is needed'
@@ -504,10 +504,11 @@ def collect(source, *, probe=False, max_pages=MAX_PAGES, client=None, time_budge
     return save_status(source_id, checked, state, detail, count, imported, candidates)
 
 
-def save_status(source_id, checked, state, detail, pages, imported, candidates):
+def save_status(source_id, checked, state, detail, pages, imported, candidates, *, pending_pages=None):
     with catalog.connect() as db:
         cutoff = (datetime.fromisoformat(checked) - timedelta(minutes=60)).isoformat(timespec='seconds')
-        pending = db.execute('SELECT COUNT(*) FROM collection_frontier WHERE source_id=? AND (checked_at IS NULL OR checked_at<=?)', (source_id, cutoff)).fetchone()[0]
+        pending = (db.execute('SELECT COUNT(*) FROM collection_frontier WHERE source_id=? AND (checked_at IS NULL OR checked_at<=?)', (source_id, cutoff)).fetchone()[0]
+                   if pending_pages is None else pending_pages)
         if pending and state in ('collecting', 'extraction_required', 'connector_required'):
             state = 'partial'
             detail += '; remaining discovered pages will resume next pass'

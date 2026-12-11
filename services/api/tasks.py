@@ -81,7 +81,8 @@ def source_job(source_id):
     if primary_portals.canonical(source_id) in primary_portals.PORTALS:
         result = portal_worker.collect(primary_portals.canonical(source_id))
         source_fetch.save_status(source_id, source_fetch.stamp(), result['state'], result.get('detail',''),
-                                 result.get('pages',0), result.get('imported',0), 0)
+                                 result.get('pages',0), result.get('imported',0), result.get('candidates',0),
+                                 pending_pages=result.get('pending_pages',0))
     else:
         from .browser_capture import HybridClient
         client = HybridClient(source, profile) if source_fetch.seeds(source) else None
