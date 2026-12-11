@@ -45,7 +45,7 @@ HEADERS = {
 def document_hosts():
     hosts = set(DOC_HOSTS)
     for source in registry.SOURCES:
-        if source.get('access_state') or source.get('connector_status') == 'disabled':
+        if source.get('access_state') or source.get('connector_status') == 'disabled' or source.get('collection_scope') in {'public_latest_only','capture_required','primary_portal_alias'}:
             continue
         if source.get('source_group') in ('Local government directories', 'Supporting and discovery references'):
             continue
@@ -211,9 +211,9 @@ class Client:
             time.sleep(self.delay - elapsed)
         self.last_request = time.monotonic()
 
-    def open(self, url):
+    def open(self, url, *, data=None, headers=None):
         try:
-            return self.opener.open(Request(url, headers={'User-Agent': AGENT}), timeout=12)
+            return self.opener.open(Request(url, data=data, headers={'User-Agent': AGENT, **(headers or {})}), timeout=12)
         except URLError as error:
             # The site left out its intermediate certificate: fetch it as a browser would, then retry once.
             if not source_tls.missing_issuer(error):
@@ -226,7 +226,7 @@ class Client:
                 raise error
         self.opener = self.build()
         self.throttle()
-        return self.opener.open(Request(url, headers={'User-Agent': AGENT}), timeout=12)
+        return self.opener.open(Request(url, data=data, headers={'User-Agent': AGENT, **(headers or {})}), timeout=12)
 
     def raw(self, url):
         self.validate(url)
@@ -282,6 +282,8 @@ def document_extension(url):
     File hints never replace content/signature validation by the downloader.
     """
     parts = urlsplit(url)
+    if parts.hostname == 'bidplus.gem.gov.in' and re.fullmatch(r'/(?:showbidDocument|showradocumentPdf|showdirectradocumentPdf)/\d+/?', parts.path):
+        return '.pdf'
     suffix = '.' + parts.path.rsplit('.', 1)[-1].lower() if '.' in parts.path.rsplit('/', 1)[-1] else ''
     if suffix in DOCUMENT_EXTENSIONS:
         return suffix
@@ -369,6 +371,13 @@ def seeds(source):
 
 def collect(source, *, probe=False, max_pages=MAX_PAGES, client=None, time_budget=None, unvisited_only=False):
     source_id = source['id']
+    if not probe and client is None:
+        from .primary_portals import PORTALS, canonical
+        if canonical(source_id) in PORTALS:
+            from .portal_worker import collect as collect_portal
+            result=collect_portal(canonical(source_id))
+            return save_status(source_id,stamp(),result['state'],result.get('detail',''),
+                               result.get('pages',0),result.get('imported',0),result.get('candidates',0))
     checked = stamp()
     count = imported = candidates = attempts = 0
     state, detail = 'unresolved', 'No publication URL supplied; official directory mapping is needed'
@@ -522,7 +531,8 @@ def overview(db):
 
 
 def run(sources=None, *, probe=False, max_pages=MAX_PAGES):
-    selected = sources if sources is not None else [source for source in registry.SOURCES if not source.get('district')]
+    from .primary_portals import ALIASES
+    selected = sources if sources is not None else [source for source in registry.SOURCES if not source.get('district') and source['id'] not in ALIASES]
     # Sources on one host run sequentially; never send concurrent discovery crawls to it.
     groups = {}
     for source in selected:

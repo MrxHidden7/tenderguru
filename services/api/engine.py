@@ -109,9 +109,11 @@ def source_wait(source_id, now=None):
         held = db.execute("SELECT 1 FROM engine_verifications WHERE source_id=? AND state='awaiting_review'", (source_id,)).fetchone()
         row = db.execute('SELECT failures,next_allowed FROM engine_circuits WHERE source_id=?', (source_id,)).fetchone()
         pending = db.execute('SELECT 1 FROM collection_frontier WHERE source_id=? AND checked_at IS NULL LIMIT 1', (source_id,)).fetchone()
+        if source_id == 'gem-bidplus':
+            pending = db.execute('SELECT 1 FROM portal_progress WHERE source_id=? AND next_page>1', (source_id,)).fetchone()
     if held:
         return None
-    if row is None or (row[0] == 0 and pending):
+    if row is None or (row[0] == 0 and pending and (source_id == 'gem-bidplus' or not source(source_id).get('collection_scope'))):
         return 0
     return max(0, row[1] - now)
 

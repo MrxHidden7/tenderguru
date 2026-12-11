@@ -170,8 +170,10 @@ def duplicate_groups(db):
             continue
         reference = _norm(row.get('reference'))
         if len(reference) >= 5:
-            by_reference.setdefault((_norm(row['district']), reference), []).append(row)
-        by_title.setdefault((_norm(row['district']), _norm(row.get('title')), row.get('closes')), []).append(row)
+            key = ('portal',row.get('portal'),row['portal_tender_id']) if row.get('portal_tender_id') else (_norm(row['district']), reference)
+            by_reference.setdefault(key, []).append(row)
+        if not row.get('portal_tender_id'):
+            by_title.setdefault((_norm(row['district']), _norm(row.get('title')), row.get('closes')), []).append(row)
     groups, seen = [], set()
     for reason, table in (('same reference', by_reference), ('same title and closing date', by_title)):
         for rows in table.values():

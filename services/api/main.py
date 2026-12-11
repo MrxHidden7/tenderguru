@@ -180,7 +180,7 @@ def catalogue_status():
         collection = dict(db.execute('SELECT state,COUNT(*) FROM collection_status GROUP BY state'))
         pending = db.execute('SELECT COUNT(*) FROM collection_frontier WHERE checked_at IS NULL').fetchone()[0]
     files = ['services/api/tasks.py', 'services/api/source_fetch.py', 'services/api/engine.py',
-             'services/api/main.py', 'data/source_routes.json']
+             'services/api/main.py', 'services/api/primary_portals.py', 'services/api/portal_worker.py', 'services/api/gem_connector.py', 'data/source_routes.json']
     release = hashlib.sha256()
     for name in files:
         path = ROOT / name
@@ -200,6 +200,31 @@ def catalogue_status():
 @app.get('/api/districts')
 def districts():
     return DISTRICT_REGISTRY
+
+
+@app.get('/api/portal-status')
+def portal_status():
+    from .primary_portals import overview
+    return overview()
+
+
+class PortalCapture(BaseModel):
+    source_id: Literal['wb-eprocurement', 'cppp', 'gem-bidplus']
+    source_url: str = Field(max_length=2000)
+    html: str = Field(min_length=20, max_length=8_000_000)
+
+
+@app.post('/api/admin/portal-captures')
+def import_portal_capture(body: PortalCapture, request: Request):
+    actor = operator(request)[0]
+    from .primary_portals import parse_capture
+    try:
+        result = parse_capture(body.source_id, body.html.encode(), body.source_url, actor=actor)
+    except (ValueError, TypeError) as error:
+        raise HTTPException(422, str(error)) from None
+    with connect() as db:
+        aiadmin.audit(db, actor, 'portal_capture_imported', {'source': body.source_id, **result})
+    return result
 
 
 @app.get('/api/departments')
