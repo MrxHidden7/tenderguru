@@ -28,11 +28,21 @@ def stabilize_latest(page):
 
 
 def dismiss_tour(page):
+    # The current GePNIC tour makes main inert and inherits pointer-events:none.
+    # Its close button has no accessible name; the visible icon identifies it.
+    # Never remove inert/classes or force a click through a blocking dialog.
+    if page.locator('body.tour-active').count():
+        card=page.locator('.tour-card')
+        card.wait_for(state='visible',timeout=8000)
+        close=card.get_by_role('button').filter(has=page.locator('.dialog-close'))
+        close.wait_for(state='visible',timeout=8000)
+        close.click()
     skip = page.get_by_role('button',name=re.compile('^skip$',re.I))
     if skip.count() and skip.first.is_visible():
         skip.first.click()
         yes=page.get_by_role('button',name='Yes',exact=True)
         if yes.count() and yes.first.is_visible(): yes.first.click()
+    page.locator('body:not(.tour-active)').wait_for(state='attached',timeout=8000)
 
 
 def capture(source_id, *, runtime_factory=None):
@@ -70,6 +80,7 @@ def capture(source_id, *, runtime_factory=None):
                 client.throttle()
                 page.goto(config['url'],wait_until='domcontentloaded',timeout=30000)
                 guard(page.content().encode(),page.url,client)
+                dismiss_tour(page)
                 try:
                     page.get_by_role('rowheader').first.wait_for(state='visible',timeout=20000)
                 except Exception:
@@ -87,9 +98,11 @@ def capture(source_id, *, runtime_factory=None):
             for index,title in enumerate(titles):
                 if index: home()
                 client.throttle()
+                dismiss_tour(page)
                 page.get_by_role('rowheader',name=title.strip(),exact=True).first.click()
                 page.get_by_text(re.compile(r'^Tender ID\s*:')).first.wait_for(state='visible')
                 guard(page.content().encode(),page.url,client)
+                dismiss_tour(page)
                 expand=page.get_by_role('button',name='Expand All',exact=True)
                 expand.wait_for(state='visible');expand.click()
                 page.get_by_text('Published Date',exact=True).first.wait_for(state='visible')
