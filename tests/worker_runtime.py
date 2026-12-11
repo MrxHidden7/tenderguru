@@ -45,12 +45,27 @@ with tempfile.TemporaryDirectory() as folder:
     .v-card-text { height:100px; }
     .v-card { height:140px; overflow:hidden; position:relative; }
     th { height:180px; }
-    </style><div class="layout-container"><div class="v-card"><div class="v-card-text">
+    body.tour-active main { pointer-events:none; }
+    .tour-card { position:fixed; top:10px; right:10px; background:white; }
+    </style><body class="tour-active"><div class="layout-container"><main inert>
+    <div class="v-card"><div class="v-card-text">
     <div style="max-height:80px;height:80px;overflow:hidden">
     <div class="scrolling-container"><div class="v-table__wrapper"><table><tbody>
     <tr><th scope="row" onclick="location.href='/detail'">First public tender</th></tr>
     <tr><th scope="row" onclick="location.href='/detail'">Synthetic Bankura road works</th></tr>
-    </tbody></table></div></div></div></div></div></div></html>'''
+    </tbody></table></div></div></div></div></div></main></div>
+    <script>
+    setTimeout(() => {
+        const card=document.createElement('div');card.className='tour-card';
+        const close=document.createElement('button');
+        close.innerHTML='<i class="dialog-close" aria-hidden="true">x</i>';
+        close.onclick=() => {
+            document.body.classList.remove('tour-active');
+            document.querySelector('main').inert=false;card.remove();
+        };
+        card.append(close);document.body.append(card);
+    },150);
+    </script></body></html>'''
     def fixtures(context, pattern, handler):
         return original_route(context,pattern,lambda route: route.fulfill(status=200,content_type='text/html',
                 body=detail if '/detail' in route.request.url else home))
