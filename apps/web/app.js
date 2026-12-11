@@ -1111,7 +1111,12 @@ async function loadAnalytics() {
   target.replaceChildren(tiles, grid, node('p', data.notes.slice(0, 2).join(' ') + ' As of ' + dayLabel(data.as_of) + '.', 'source'));
 }
 async function start() {
-  const [metadata, session] = await Promise.allSettled([api('/metadata'), refreshAccount()]);
+  const [metadata, session, coverage] = await Promise.allSettled([api('/metadata'), refreshAccount(), api('/catalogue-status')]);
+  if (coverage.status === 'fulfilled') {
+    const data = coverage.value;
+    el('coverage-note').textContent = `${data.indexed_active} indexed active notices (${data.statuses.Open || 0} open + ${data.statuses.Upcoming || 0} upcoming), from ${data.indexed_notices} stored notices. Statewide source coverage is incomplete.` +
+      (data.runtime.scheduler.recent && data.runtime.worker.recent ? '' : ' Collection worker activity needs checking.');
+  }
   if (metadata.status === 'fulfilled') {
     for (const [id, key] of [['district','districts'],['department','departments'],['category','categories'],['award-district','districts'],['award-department','departments'],['contractor-district','districts'],['contractor-department','departments']]) {
       for (const item of metadata.value[key]) el(id).add(new Option(item, item));
