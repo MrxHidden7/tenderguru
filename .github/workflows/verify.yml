@@ -6,7 +6,8 @@ permissions:
   contents: read
 jobs:
   web-and-api:
-    runs-on: ubuntu-latest
+    # Keep browser dependencies on a stable image rather than a moving OS alias.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
