@@ -18,11 +18,12 @@ def stabilize_latest(page):
     that presentation container; leave dialogs and verification controls alone.
     """
     page.add_style_tag(content='''
-        .scrolling-container tbody { animation: none !important; transform: none !important; }
-        .scrolling-container, .scrolling-container > .v-table__wrapper,
-        div:has(> .scrolling-container),
-        .v-card-text:has(.scrolling-container), .v-card:has(.scrolling-container) {
-            height: auto !important; max-height: none !important; overflow: visible !important;
+        #home-table .scrolling-container tbody { animation: none !important; transform: none !important; }
+        #home-table .scrolling-container, #home-table .scrolling-container > .v-table__wrapper,
+        #home-table div:has(> .scrolling-container),
+        #home-table .v-card-text:has(.scrolling-container), #home-table .v-card:has(.scrolling-container) {
+            height: auto !important; min-height: 0 !important;
+            max-height: none !important; overflow: visible !important;
         }
     ''')
 

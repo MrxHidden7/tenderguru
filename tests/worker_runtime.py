@@ -42,18 +42,21 @@ with tempfile.TemporaryDirectory() as folder:
     @keyframes scroll-up { from { transform:translateY(0); } to { transform:translateY(-500px); } }
     tbody { animation:scroll-up 8s linear infinite; }
     .v-table__wrapper, .scrolling-container { overflow:hidden; height:80px; }
+    .scrolling-container[data-portal] { min-height:80px !important; max-height:80px !important; }
     .v-card-text { height:100px; }
     .v-card { height:140px; overflow:hidden; position:relative; }
     th { height:180px; }
     body.tour-active main { pointer-events:none; }
     .tour-card { position:fixed; top:10px; right:10px; background:white; }
     </style><body class="tour-active"><div class="layout-container"><main inert>
-    <div class="v-card"><div class="v-card-text">
+    <section id="home-table"><div class="v-card"><div class="v-card-text">
     <div style="max-height:80px;height:80px;overflow:hidden">
-    <div class="scrolling-container"><div class="v-table__wrapper"><table><tbody>
+    <div class="scrolling-container" data-portal><div class="v-table__wrapper"><table><tbody>
     <tr><th scope="row" onclick="location.href='/detail'">First public tender</th></tr>
     <tr><th scope="row" onclick="location.href='/detail'">Synthetic Bankura road works</th></tr>
-    </tbody></table></div></div></div></div></div></main></div>
+    </tbody></table></div></div></div></div></div></section>
+    <section id="home-calendar" style="position:relative;height:600px;background:white">Calendar</section>
+    </main></div>
     <script>
     setTimeout(() => {
         const card=document.createElement('div');card.className='tour-card';
