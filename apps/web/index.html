@@ -30,7 +30,7 @@
 </div>
 <div id="filter-panel" class="filter-panel">
 <div class="filter-row">
-<label>District<select id="district" name="district"><option value="">All districts</option></select></label>
+<label>District<select id="district" name="district"><option value="">All districts</option><option value="District not specified">District not specified</option></select></label>
 <label>Department<select id="department" name="department"><option value="">All departments</option></select></label>
 <label>Work type<select id="category" name="category"><option value="">All work types</option></select></label>
 <label>Status<select name="status"><option selected>Active tenders</option><option value="">All notices and archive</option><option>Live corrigenda</option><option>Open</option><option>Upcoming</option><option>Closed</option><option>Corrigendum</option><option>Cancellation notice</option><option>Award notice</option></select></label>
@@ -150,6 +150,9 @@
 <ul id="award-notices-list"></ul></div>
 <h3>Full source coverage</h3><p id="source-coverage-note" role="status"></p>
 <h3>Background extraction engine</h3><p id="engine-note" role="status"></p>
+<h3>WB Tenders, GeM and CPPP</h3><ul id="portal-status"></ul>
+<details><summary>Import a saved official portal page</summary><p>After completing verification yourself on the official portal, save the fully loaded tender details or results as HTML. This imports metadata only; it does not enable automatic verification or download protected files.</p>
+<form id="portal-capture-form" class="stack"><label>Portal<select name="source_id"><option value="wb-eprocurement">WB Tenders</option><option value="gem-bidplus">GeM Public Bids</option><option value="cppp">CPPP eProcurement</option></select></label><label>Official page address<input name="source_url" type="url" required></label><label>Saved HTML file<input name="capture" type="file" accept=".html,.htm" required></label><button>Import captured metadata</button><p id="portal-import-note" role="status"></p></form></details>
 <details><summary>Background jobs and retries</summary><ul id="engine-jobs"></ul></details>
 <details><summary>Administrator verification requests</summary><ul id="engine-verifications"></ul></details>
 <details><summary>Source extraction settings</summary><p>Browser mode renders permitted pages. It does not solve CAPTCHA challenges or clear source restrictions.</p><ul id="engine-connectors"></ul></details>

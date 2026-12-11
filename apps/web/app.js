@@ -323,8 +323,9 @@ function tenderActions(tender) {
     else setCompare([...list, tender.id]);
     compare.setAttribute('aria-pressed', String(compareIds().includes(tender.id)));
   });
-  const pdf = iconLink('pdf', 'PDF', tender.document);
-  pdf.setAttribute('aria-label', 'Official PDF');
+  const portalOnly = tender.document_access === 'portal_only';
+  const pdf = iconLink('pdf', portalOnly ? 'Portal' : 'PDF', tender.document);
+  pdf.setAttribute('aria-label', portalOnly ? 'Open official portal' : 'Official PDF');
   const whatsapp = link('', 'https://wa.me/?text=' + encodeURIComponent(summary), 'wa');
   whatsapp.append(icon('whatsapp'));
   whatsapp.setAttribute('aria-label', 'Share on WhatsApp: ' + tender.title);
@@ -539,7 +540,7 @@ function tenderDetail(tender) {
   whatsapp.append(node('span', 'WhatsApp'));
   const toolbar = node('div', null, 'detail-actions');
   toolbar.append(actions.save, actions.compare, whatsapp, actions.pdf, actions.share, actions.copyLink, actions.copySummary);
-  actions.pdf.lastChild.textContent = 'Official PDF';
+  actions.pdf.lastChild.textContent = tender.document_access === 'portal_only' ? 'Open official portal' : 'Official PDF';
   const next = node('div', null, 'detail-actions');
   const workspace = iconButton('briefcase', 'Open bid workspace', 'act main');
   workspace.addEventListener('click', () => window.location.assign('/workspace?tender=' + encodeURIComponent(tender.id)));
@@ -547,6 +548,9 @@ function tenderDetail(tender) {
   const facts = node('dl', null, 'facts');
   const fact = (name, value) => { const row = node('div'); row.append(node('dt', name), node('dd', value)); facts.append(row); };
   fact('Reference', tender.reference);
+  if (tender.scope_basis === 'west_bengal_purchasing_authority') fact('West Bengal evidence', 'The purchasing authority is in West Bengal. The execution district has not been verified.');
+  if (tender.portal_tender_id) fact('Portal tender ID', tender.portal_tender_id);
+  if (tender.document_access === 'portal_only') fact('Documents', 'Open the official portal and search by tender ID. Downloads may require verification; no PDF is stored yet.');
   fact('Department', classified(tender.department) ? departmentText(tender) : 'Not identified yet');
   fact('Work type', tender.work_types?.length ? workTypeText(tender) : 'Not identified yet');
   fact('Notice type', tender.notice_type || 'Tender notice');
@@ -1719,6 +1723,9 @@ function teamSharePanel(tender) {
 }
 
 async function loadAdminOps() {
+  const portals = await api('/portal-status');
+  el('portal-status').replaceChildren(...portals.map(portal => node('li', portal.name + ': ' + portal.access +
+    ' · ' + portal.captures.imported + ' admitted captures · ' + portal.captures.review_required + ' need review.')));
   const collection = await api('/admin/source-collection');
   const names = Object.fromEntries((await api('/sources')).sources.map(source => [source.id, source.name]));
   const runtime = await api('/admin/extraction-engine');
@@ -1804,3 +1811,17 @@ el('hide-form').onsubmit = async event => {
 };
 start();
 
+
+el('portal-capture-form').onsubmit = async event => {
+  event.preventDefault();
+  const form = event.target, file = form.elements.capture.files[0], note = el('portal-import-note');
+  if (!file || file.size > 8000000) { note.textContent = 'Choose a saved HTML file smaller than 8 MB.'; return; }
+  const submit = form.querySelector('button'); submit.disabled = true;
+  try {
+    const result = await postJSON('/admin/portal-captures', {source_id:form.elements.source_id.value,
+      source_url:form.elements.source_url.value, html:await file.text()});
+    note.textContent = `${result.imported} admitted; ${result.review_required} need metadata/location review; ${result.out_of_scope} outside West Bengal.`;
+    await loadAdminOps();
+  } catch(error) { note.textContent = error.message; }
+  finally { submit.disabled = false; }
+};
