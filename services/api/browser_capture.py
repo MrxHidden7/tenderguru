@@ -116,10 +116,10 @@ def capture(source_id, url, mode, profile, *, session_root=None):
     raise ValueError('Unsupported browser engine')
 
 
-def run_capture(arguments):
+def run_capture(arguments, timeout=90):
     process = subprocess.Popen(arguments, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
     try:
-        stdout, stderr = process.communicate(timeout=90)
+        stdout, stderr = process.communicate(timeout=timeout)
         return subprocess.CompletedProcess(arguments, process.returncode, stdout, stderr)
     except BaseException:
         try:

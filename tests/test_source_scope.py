@@ -40,7 +40,8 @@ class SourceScopeTests(unittest.TestCase):
         self.assertEqual(moved['base_url'], 'https://morth.gov.in')
         hijacked = next(row for row in registry.SOURCES if row.get('base_url') == 'https://wbbpe.org')
         self.assertEqual((hijacked['connector_status'], hijacked['access_state']), ('disabled', 'compromised_domain'))
-        self.assertEqual(rows['wb-eprocurement']['access_state'], 'authorised_feed_required')
+        self.assertEqual(rows['wb-eprocurement']['collection_scope'], 'public_latest_only')
+        self.assertIn('verification', rows['wb-eprocurement']['access_restrictions'])
         hooghly = next(row for row in registry.source_coverage()['requirements'] if row['name'] == 'Hooghly')
         self.assertEqual(hooghly['source_ids'], ['hooghly-district'])  # hooghly.nic.in is the same site as the connector's
         directory = registry._load('source_requirements.json')

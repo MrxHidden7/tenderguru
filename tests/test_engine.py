@@ -30,7 +30,7 @@ class Base(unittest.TestCase):
                           'TENDERGURU_DOCUMENT_DIR': folder.name + '/documents', 'TENDERGURU_DOCUMENT_BUCKET': '',
                           'TENDERGURU_OCR': '0', 'TENDERGURU_RATE_LIMIT': 'off'}))
         catalog.initialize()
-        self.source = registry.SOURCES[0]['id']
+        self.source = next(row['id'] for row in registry.SOURCES if row.get('district'))
 
 
 class JobTests(Base):

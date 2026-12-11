@@ -24,6 +24,38 @@ with tempfile.TemporaryDirectory() as folder:
         print(mode + ': rendered JavaScript and completed local filter actions', flush=True)
 
     from services.api import tasks
+    # Exercise the actual portal browser lifecycle against intercepted local
+    # fixtures. No external request or CAPTCHA submission is made by this test.
+    from services.api import portal_worker, primary_portals
+    from playwright.sync_api import BrowserContext
+    original_route = BrowserContext.route
+    detail = '''<html><body><button>Expand All</button>
+    <div class="v-row"><div>Tender ID :</div><div>2026_TEST_12345_1</div></div>
+    <div class="v-row"><div>Tender Title :</div><div>Synthetic Bankura road works</div></div>
+    <table><tr><td>Published Date</td><td>11-Dec-2026 06:55 PM</td></tr>
+    <tr><td>Bid Submission End Date</td><td>23-Dec-2026 06:55 PM</td></tr>
+    <tr><td>Location</td><td>Bankura, West Bengal</td></tr></table>
+    <a href="javascript:void(0)">Tendernotice_1.pdf</a></body></html>'''
+    home = '<html><table><tr><th scope="row" onclick="location.href=\'/detail\'">Synthetic Bankura road works</th></tr></table></html>'
+    def fixtures(context, pattern, handler):
+        return original_route(context,pattern,lambda route: route.fulfill(status=200,content_type='text/html',
+                body=detail if '/detail' in route.request.url else home))
+    with mock.patch.object(BrowserContext,'route',fixtures), mock.patch.object(source_fetch.Client,'validate'), \
+         mock.patch.object(source_fetch.Client,'check_policy'), mock.patch.dict(os.environ,{
+             'TENDERGURU_BROWSER_SESSIONS':folder+'/portal-browser','TENDERGURU_PORTAL_DETAIL_LIMIT':'1'}):
+        result = portal_worker.capture('wb-eprocurement')
+        assert result['imported']==1, result
+        with catalog.connect() as db:
+            row = db.execute("SELECT data FROM tenders WHERE id='wb-eprocurement-2026_TEST_12345_1'").fetchone()
+        assert row and 'portal_only' in row[0]
+        detail = detail.replace('</body>','<form><input name="captcha"></form></body>')
+        try:
+            portal_worker.capture('wb-eprocurement')
+        except source_fetch.AccessError as error:
+            assert error.state=='human_verification'
+        else:
+            raise AssertionError('Portal collector did not stop at a verification form')
+    print('Portal browser: published metadata admitted, no PDF claim, verification form stops collection',flush=True)
     tasks.connection().ping()
     job = engine.enqueue('closed')
     urgent = engine.enqueue('awards')

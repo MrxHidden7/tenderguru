@@ -25,6 +25,8 @@ SOURCES, SOURCE_REQUIREMENTS, ADDITIONAL_SOURCE_REQUIREMENTS = expand(
     _load('source_requirements.json'), _load('source_registry.json'), _load('source_corrections.json'))
 SOURCE_ROUTES = _load('source_routes.json')['routes']
 for _source in SOURCES:
+    if _source['id'] in {'scope-0-3-0-0','scope-0-4-0-0'}:
+        _source['collection_scope'] = 'primary_portal_alias'
     _route = SOURCE_ROUTES.get(_source['id'])
     if _route and not _source.get('access_state'):
         from urllib.parse import urlsplit as _urlsplit
@@ -37,6 +39,24 @@ for _source in SOURCES:
                 _source['max_listing_bytes'] = _route['max_listing_bytes']
 SOURCE_CHECKS = _load('source_check.json')
 DEPARTMENT_NAMES = _load('departments.json')
+
+# Full search restrictions do not describe the public latest panels. Dedicated
+# collectors handle these panels; neither publisher is marked fully integrated.
+for _source in SOURCES:
+    _portal_url = {'wb-eprocurement':'https://wbtenders.gov.in/',
+                   'cppp':'https://eprocure.gov.in/nggepnic/',
+                   'gem-bidplus':'https://bidplus.gem.gov.in/all-bids'}.get(_source['id'])
+    if _portal_url:
+        _source['tender_listing_url'] = _portal_url
+        _source['polling_minutes'] = 60
+        _source['collection_scope'] = 'public_latest_only' if _source['id'] != 'gem-bidplus' else 'gem_public_bids'
+        if _source['id'] != 'gem-bidplus':
+            _source.pop('access_state', None)
+            _source.pop('access_note', None)
+            _source['connector_status'] = 'not_integrated'
+            _source['validation'] = 'Dedicated public latest-panel candidate; backend live acceptance pending'
+            _source['coverage'] = 'partial'
+            _source['access_restrictions'] = 'Full search and document downloads may require human verification'
 
 _DISTRICT_LOOKUP = {}
 for _row in DISTRICT_REGISTRY:

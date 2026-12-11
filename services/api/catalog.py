@@ -24,7 +24,7 @@ SETTLE_SECONDS = 0.05
 def decorated_rows():
     """Every tender, decorated, shared between requests. Decorating thousands of rows on every search was the main cost
     under load, so the result is kept until the database file changes (any commit rewrites it, whoever made it) or the
-    date changes (status depends on today). Callers must treat the rows as read-only.
+    date or minute changes (portal deadlines can include a time). Callers must treat the rows as read-only.
 
     A file's modified time has a coarse tick, so a result built within SETTLE_SECONDS of the last change is used once
     and not kept: a second change inside the same tick could otherwise go unnoticed."""
@@ -33,7 +33,7 @@ def decorated_rows():
         if database.postgres_enabled():
             raise OSError('File cache disabled for shared PostgreSQL catalogue')
         info = os.stat(path)
-        key = (path, info.st_mtime_ns, info.st_size, info.st_ino, today())
+        key = (path, info.st_mtime_ns, info.st_size, info.st_ino, today(), int(datetime.now().timestamp() // 60))
     except OSError:
         key = None
     if key is not None and _decorated['key'] == key:
@@ -101,6 +101,8 @@ def initialize(*, db=None, seed=True):
         from . import engine, documents
         engine.initialize(db)
         documents.initialize(db)
+        from . import primary_portals
+        primary_portals.initialize(db)
         manage.ensure_versions(db)
         from . import award_extract
         award_extract.initialize(db)
@@ -109,6 +111,13 @@ def decorate(row):
     current = today()
     row['status'] = ('Upcoming' if current < date.fromisoformat(row['opens']) else
                      'Closed' if current > date.fromisoformat(row['closes']) else 'Open')
+    if row.get('closes_at'):
+        try:
+            deadline = datetime.fromisoformat(row['closes_at'])
+            if deadline.tzinfo and datetime.now(ZoneInfo('Asia/Kolkata')) > deadline:
+                row['status'] = 'Closed'
+        except (ValueError, TypeError):
+            pass  # Legacy rows without a supported timestamp retain date-based status.
     if row.get('notice_type') in {'Cancellation notice', 'Corrigendum', 'Award notice'}:
         row['status'] = row['notice_type']
     row['budget'] = budget(row.get('official'), row.get('emd'), row.get('emd_percentage'), row.get('emd_kind', 'unknown'))

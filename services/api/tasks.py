@@ -32,6 +32,8 @@ def start_collection(**kwargs):
     catalog.initialize()
     engine.snapshot('worker', {'process': os.getpid(), 'state': 'ready'})
     if os.environ.get('TENDERGURU_STARTUP_SYNC', '1') == '1':
+        from .primary_portals import activate_public_collectors
+        activate_public_collectors()
         for kind in ('sources', 'documents', 'health'):
             engine.enqueue(kind)
         publish.delay()
@@ -59,7 +61,9 @@ def publish():
                           "(published IS NULL OR published<?) ORDER BY CASE WHEN kind='document' THEN 1 ELSE 0 END,available LIMIT 100", (now, now - 120)).fetchall()
     priorities = document_priorities() if any(row[1] == 'document' for row in rows) else {}
     for job_id, kind, source_id in rows:
-        execute.apply_async(args=[job_id], task_id=job_id, priority=priorities.get(source_id, 6) if kind == 'document' else 0)
+        from .primary_portals import PORTALS, canonical
+        priority = priorities.get(source_id,6) if kind=='document' else 3 if kind=='source' and canonical(source_id) not in PORTALS else 0
+        execute.apply_async(args=[job_id], task_id=job_id, priority=priority)
         with catalog.connect() as db:
             db.execute('UPDATE engine_jobs SET published=? WHERE id=?', (now, job_id))
     return len(rows)
@@ -73,10 +77,17 @@ def source_job(source_id):
     if wait:
         return {'state': 'deferred', 'delay': wait, 'detail': 'Waiting for the source polling interval or error backoff'}
     profile = engine.profile(source_id)
-    from .browser_capture import HybridClient
-    client = HybridClient(source, profile) if source_fetch.seeds(source) else None
-    result = source_fetch.collect(source, client=client, time_budget=300,
-                                  unvisited_only=not engine.eligible(source_id))
+    from . import primary_portals, portal_worker
+    if primary_portals.canonical(source_id) in primary_portals.PORTALS:
+        result = portal_worker.collect(primary_portals.canonical(source_id))
+        source_fetch.save_status(source_id, source_fetch.stamp(), result['state'], result.get('detail',''),
+                                 result.get('pages',0), result.get('imported',0), result.get('candidates',0),
+                                 pending_pages=result.get('pending_pages',0))
+    else:
+        from .browser_capture import HybridClient
+        client = HybridClient(source, profile) if source_fetch.seeds(source) else None
+        result = source_fetch.collect(source, client=client, time_budget=300,
+                                      unvisited_only=not engine.eligible(source_id))
     if source.get('district'):
         with catalog.connect() as db:
             db.execute('INSERT INTO source_runs(district,checked_at,records,error) VALUES (?,?,?,?)',
@@ -119,6 +130,8 @@ def work(job):
         with catalog.connect() as db:
             held = {row[0] for row in db.execute("SELECT source_id FROM engine_verifications WHERE state='awaiting_review'")}
         for source in selected:
+            from .primary_portals import ALIASES
+            if source['id'] in ALIASES: continue
             if (source.get('connector_status') != 'disabled' and not source.get('access_state')
                     and source.get('source_group') not in ('Local government directories', 'Supporting and discovery references')
                     and source_fetch.seeds(source) and source['id'] not in held):
@@ -179,7 +192,11 @@ def execute(job_id):
         if result.get('state') == 'deferred':
             engine.defer(job, result.get('delay', 30), result.get('detail', 'Waiting for source polling interval'))
             return result
-        if job['kind'] == 'source' and engine.source_wait(job['source_id']) == 0:
+        if job['kind']=='source' and result.get('continue_after') and engine.source_wait(job['source_id'])==0:
+            engine.defer(job,result['continue_after'],'Continuing primary portal pagination')
+            return result
+        from .primary_portals import PORTALS, canonical
+        if job['kind'] == 'source' and canonical(job['source_id']) not in PORTALS and engine.source_wait(job['source_id']) == 0:
             # Keep the same durable job until newly discovered pages are visited;
             # continuation does not consume the transient-error retry budget.
             with catalog.connect() as db:

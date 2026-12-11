@@ -40,7 +40,7 @@ def run():
             suite = unittest.TestSuite()
             for name in ('test_tenderguru', 'test_accounts', 'test_ai', 'test_ai_admin', 'test_aiextra',
                          'test_contractors_pipeline', 'test_notifications', 'test_stage16',
-                         'test_docread', 'test_source_fetch', 'test_engine', 'test_collection_routes', 'test_source_scope'):
+                         'test_docread', 'test_source_fetch', 'test_engine', 'test_collection_routes', 'test_source_scope', 'test_primary_portals', 'test_gem_connector'):
                 path = Path(__file__).parent / (name + '.py')
                 if not path.exists():
                     raise RuntimeError('Missing PostgreSQL acceptance module: ' + name)
