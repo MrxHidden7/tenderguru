@@ -42,12 +42,15 @@ with tempfile.TemporaryDirectory() as folder:
     @keyframes scroll-up { from { transform:translateY(0); } to { transform:translateY(-500px); } }
     tbody { animation:scroll-up 8s linear infinite; }
     .v-table__wrapper, .scrolling-container { overflow:hidden; height:80px; }
+    .v-card-text { height:100px; }
+    .v-card { height:140px; overflow:hidden; position:relative; }
     th { height:180px; }
-    </style><div style="max-height:80px;height:80px;overflow:hidden">
+    </style><div class="layout-container"><div class="v-card"><div class="v-card-text">
+    <div style="max-height:80px;height:80px;overflow:hidden">
     <div class="scrolling-container"><div class="v-table__wrapper"><table><tbody>
     <tr><th scope="row" onclick="location.href='/detail'">First public tender</th></tr>
     <tr><th scope="row" onclick="location.href='/detail'">Synthetic Bankura road works</th></tr>
-    </tbody></table></div></div></div></html>'''
+    </tbody></table></div></div></div></div></div></div></html>'''
     def fixtures(context, pattern, handler):
         return original_route(context,pattern,lambda route: route.fulfill(status=200,content_type='text/html',
                 body=detail if '/detail' in route.request.url else home))
